@@ -21,3 +21,17 @@ list(APPEND gui_SOURCES
         gui-modernui/views/MainWindowChrome.cpp
         gui-modernui/views/Sidebar.cpp
         gui-modernui/resources/modernui.qrc)
+
+# Experimental Qt Quick renderer (option KPXC_FEATURE_MODERNUI_QUICK). Linked through modernui_LIBRARIES.
+set(modernui_LIBRARIES "")
+if(KPXC_FEATURE_MODERNUI_QUICK)
+    list(APPEND gui_SOURCES
+            gui-modernui/quick/QuickBridge.cpp
+            gui-modernui/quick/QuickDatabaseView.cpp
+            gui-modernui/quick/QuickEntryModel.cpp
+            gui-modernui/quick/QuickImageProvider.cpp
+            gui-modernui/quick/QuickTheme.cpp
+            gui-modernui/quick/SecretText.cpp
+            gui-modernui/quick/qml/modernquick.qrc)
+    set(modernui_LIBRARIES Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets)
+endif()

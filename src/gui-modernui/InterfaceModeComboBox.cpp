@@ -32,6 +32,9 @@ namespace ModernUI
 
         addItem(tr("Classic"), toString(InterfaceMode::Classic));
         addItem(tr("Modern (preview)"), toString(InterfaceMode::Modern));
+        if (isQuickAvailable()) {
+            addItem(tr("Modern, Qt Quick (experimental)"), toString(InterfaceMode::ModernQuick));
+        }
     }
 
     void InterfaceModeComboBox::loadSettings()

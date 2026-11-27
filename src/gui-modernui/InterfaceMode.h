@@ -40,8 +40,15 @@ namespace ModernUI
     enum class InterfaceMode
     {
         Classic,
-        Modern
+        Modern,
+        // Modern UI rendered with Qt Quick (experimental; only when built with KPXC_FEATURE_MODERNUI_QUICK)
+        ModernQuick
     };
+
+    // Modern and ModernQuick share the Modern chrome, theme and database view hook.
+    bool isModern(InterfaceMode mode);
+    // True when this build includes the Qt Quick renderer.
+    bool isQuickAvailable();
 
     QString toString(InterfaceMode mode);
     std::optional<InterfaceMode> fromString(const QString& value);

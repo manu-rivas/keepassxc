@@ -19,6 +19,10 @@ add_unit_test(NAME testgui SOURCES TestGui.cpp ../util/TemporaryFile.cpp ../mock
 add_unit_test(NAME testguipixmaps SOURCES TestGuiPixmaps.cpp LIBS ${TEST_LIBRARIES})
 # Modern UI
 add_unit_test(NAME testguimodernui SOURCES TestGuiModernUI.cpp ../util/TemporaryFile.cpp LIBS ${TEST_LIBRARIES})
+# Modern UI (fork addition): experimental Qt Quick renderer
+if(KPXC_FEATURE_MODERNUI_QUICK)
+    add_unit_test(NAME testguimodernquick SOURCES TestGuiModernQuick.cpp ../util/TemporaryFile.cpp LIBS ${TEST_LIBRARIES})
+endif()
 
 file(GLOB_RECURSE ATTACHMENTS_TEST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/attachments/*.cpp)
 add_unit_test(NAME testguiattachments SOURCES ${ATTACHMENTS_TEST_SOURCES} LIBS ${TEST_LIBRARIES})

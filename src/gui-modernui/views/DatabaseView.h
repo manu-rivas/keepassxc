@@ -38,6 +38,7 @@ namespace ModernUI
     class EntryDetailsPanel;
     class EntryEditorPanel;
     class EntryListPanel;
+    class QuickDatabaseView;
     class Sidebar;
 
     /**
@@ -66,6 +67,8 @@ namespace ModernUI
         void openEditor(Entry* entry);
         void openCreator(Group* parent);
         EntryEditorPanel* editor() const;
+        // Qt Quick rendering of the columns ("modern-quick" mode), or nullptr when the Widgets columns are used
+        QuickDatabaseView* quickView() const;
 
     protected:
         void changeEvent(QEvent* event) override;
@@ -88,6 +91,7 @@ namespace ModernUI
         EntryDetailsPanel* m_details;
         QStackedWidget* m_detailsStack;
         CopyToast* m_copyToast;
+        QuickDatabaseView* m_quickView = nullptr;
         QPointer<EntryEditorPanel> m_editor;
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<EntryView> m_entryView;

@@ -227,7 +227,7 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     // clang-format on
 
     // Modern UI: present the view page with the Modern three-column layout
-    if (ModernUI::currentMode() == ModernUI::InterfaceMode::Modern) {
+    if (ModernUI::isModern(ModernUI::currentMode())) {
         ModernUI::DatabaseView::install(this, hbox, m_mainSplitter, m_groupView, m_tagView, m_entryView);
     }
 

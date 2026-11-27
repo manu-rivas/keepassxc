@@ -1689,7 +1689,7 @@ void MainWindow::applySettingsChanges()
     kpxcApp->applyFontSize();
 
     // Modern UI: Modern toolbar and tab bar presentation
-    if (ModernUI::currentMode() == ModernUI::InterfaceMode::Modern) {
+    if (ModernUI::isModern(ModernUI::currentMode())) {
         ModernUI::MainWindowChrome::apply(m_ui->toolBar, m_ui->tabWidget);
     }
 }

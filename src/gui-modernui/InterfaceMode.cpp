@@ -19,6 +19,7 @@
 
 #include <QObject>
 
+#include "config-keepassx.h"
 #include "core/Config.h"
 
 namespace ModernUI
@@ -29,6 +30,7 @@ namespace ModernUI
 
         const QString ClassicValue = QStringLiteral("classic");
         const QString ModernValue = QStringLiteral("modern");
+        const QString ModernQuickValue = QStringLiteral("modern-quick");
 
         void setStartupPending(bool pending)
         {
@@ -42,9 +44,31 @@ namespace ModernUI
         }
     } // namespace
 
+    bool isModern(InterfaceMode mode)
+    {
+        return mode == InterfaceMode::Modern || mode == InterfaceMode::ModernQuick;
+    }
+
+    bool isQuickAvailable()
+    {
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        return true;
+#else
+        return false;
+#endif
+    }
+
     QString toString(InterfaceMode mode)
     {
-        return mode == InterfaceMode::Modern ? ModernValue : ClassicValue;
+        switch (mode) {
+        case InterfaceMode::Modern:
+            return ModernValue;
+        case InterfaceMode::ModernQuick:
+            return ModernQuickValue;
+        case InterfaceMode::Classic:
+            break;
+        }
+        return ClassicValue;
     }
 
     std::optional<InterfaceMode> fromString(const QString& value)
@@ -55,6 +79,10 @@ namespace ModernUI
         }
         if (normalized == ModernValue) {
             return InterfaceMode::Modern;
+        }
+        // Not valid in builds without the Qt Quick renderer (a stored value then falls back to Classic)
+        if (normalized == ModernQuickValue && isQuickAvailable()) {
+            return InterfaceMode::ModernQuick;
         }
         return std::nullopt;
     }
@@ -86,8 +114,12 @@ namespace ModernUI
             const auto mode = fromString(overrideValue);
             if (!mode) {
                 if (error) {
-                    *error = QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"%2\" and \"%3\".")
-                                 .arg(overrideValue, ClassicValue, ModernValue);
+                    *error =
+                        isQuickAvailable()
+                            ? QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"%2\", \"%3\" and \"%4\".")
+                                  .arg(overrideValue, ClassicValue, ModernValue, ModernQuickValue)
+                            : QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"%2\" and \"%3\".")
+                                  .arg(overrideValue, ClassicValue, ModernValue);
                 }
                 return false;
             }
@@ -99,7 +131,7 @@ namespace ModernUI
 
         const bool pending = config()->get(Config::GUI_InterfaceStartupPending).toBool();
 
-        if (configuredMode() == InterfaceMode::Modern) {
+        if (const auto configured = configuredMode(); isModern(configured)) {
             if (pending) {
                 // 3. The previous Modern startup never completed: recover to Classic.
                 result.recoveredFromFailedStartup = true;
@@ -112,8 +144,8 @@ namespace ModernUI
 
             // 2. Persisted Modern preference; arm the crash guard until startup completes.
             setStartupPending(true);
-            result.mode = InterfaceMode::Modern;
-            s_currentMode = InterfaceMode::Modern;
+            result.mode = configured;
+            s_currentMode = configured;
             return true;
         }
 

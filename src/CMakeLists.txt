@@ -379,6 +379,8 @@ target_link_libraries(keepassxc_gui
         ${fdosecrets_LIB}
         ${keeshare_LIB}
         ${sshagent_LIB})
+# Modern UI (fork addition): libraries of the optional Qt Quick renderer (empty unless enabled)
+target_link_libraries(keepassxc_gui ${modernui_LIBRARIES})
 
 if(APPLE)
     target_link_libraries(keepassxc_gui "-framework Foundation -framework AppKit -framework Carbon -framework Security -framework LocalAuthentication -framework ScreenCaptureKit")

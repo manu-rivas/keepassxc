@@ -188,3 +188,36 @@ void TestInterfaceMode::testStaleGuardClearedInClassic()
     QVERIFY(!result.recoveredFromFailedStartup);
     QVERIFY(!config()->get(Config::GUI_InterfaceStartupPending).toBool());
 }
+
+// Modern UI rendered with Qt Quick: only accepted in builds with KPXC_FEATURE_MODERNUI_QUICK
+void TestInterfaceMode::testModernQuick()
+{
+    QVERIFY(ModernUI::isModern(InterfaceMode::Modern));
+    QVERIFY(ModernUI::isModern(InterfaceMode::ModernQuick));
+    QVERIFY(!ModernUI::isModern(InterfaceMode::Classic));
+    QCOMPARE(ModernUI::toString(InterfaceMode::ModernQuick), QString("modern-quick"));
+
+    ModernUI::StartupResult result;
+    if (!ModernUI::isQuickAvailable()) {
+        QVERIFY(!ModernUI::fromString("modern-quick").has_value());
+        // A stored value from a Qt Quick build falls back to Classic
+        config()->set(Config::GUI_InterfaceMode, "modern-quick");
+        QVERIFY(ModernUI::configuredMode() == InterfaceMode::Classic);
+        QString error;
+        QVERIFY(!ModernUI::resolveStartupMode("modern-quick", result, &error));
+        QVERIFY(!error.isEmpty());
+        return;
+    }
+
+    QVERIFY(ModernUI::fromString(" Modern-Quick ") == InterfaceMode::ModernQuick);
+    ModernUI::setConfiguredMode(InterfaceMode::ModernQuick);
+    reloadConfig();
+    QVERIFY(ModernUI::resolveStartupMode({}, result));
+    QVERIFY(result.mode == InterfaceMode::ModernQuick);
+    QVERIFY(ModernUI::currentMode() == InterfaceMode::ModernQuick);
+    // Same crash guard as Modern: an incomplete startup recovers to Classic
+    reloadConfig();
+    QVERIFY(ModernUI::resolveStartupMode({}, result));
+    QVERIFY(result.recoveredFromFailedStartup);
+    QVERIFY(result.mode == InterfaceMode::Classic);
+}

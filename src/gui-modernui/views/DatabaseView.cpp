@@ -25,10 +25,12 @@
 #include <QStackedWidget>
 #include <QTimer>
 
+#include "config-keepassx.h"
 #include "core/Config.h"
 #include "core/Entry.h"
 #include "core/Global.h"
 #include "core/Group.h"
+#include "gui-modernui/InterfaceMode.h"
 #include "gui-modernui/components/CategoryListDelegate.h"
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/components/CopyToast.h"
@@ -41,6 +43,9 @@
 #include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MessageBox.h"
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+#include "gui-modernui/quick/QuickDatabaseView.h"
+#endif
 #include "gui/entry/EditEntryWidget.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupView.h"
@@ -108,6 +113,22 @@ namespace ModernUI
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(m_splitter);
 
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        // Experimental Qt Quick rendering of the three columns. The Widgets columns stay as the fallback when
+        // the QML scene cannot be loaded.
+        if (currentMode() == InterfaceMode::ModernQuick) {
+            auto quick = new QuickDatabaseView(dbWidget, groupView, tagView, entryView, this);
+            if (quick->isReady()) {
+                m_quickView = quick;
+                m_splitter->hide();
+                layout->addWidget(quick);
+            } else {
+                qWarning("Modern UI: the Qt Quick view could not be loaded; using the Widgets view.");
+                delete quick;
+            }
+        }
+#endif
+
         m_splitter->setChildrenCollapsible(false);
         m_splitter->setHandleWidth(1);
         m_splitter->addWidget(m_sidebar);
@@ -141,7 +162,9 @@ namespace ModernUI
         connect(dbWidget, &DatabaseWidget::databaseReplaced, this, endEditing);
 
         // Copy feedback: mirrors the existing clipboard clear countdown (status text only, never the value)
-        connect(clipboard(), &Clipboard::updateCountdown, m_copyToast, &CopyToast::showCountdown);
+        if (!m_quickView) { // the Qt Quick view has its own toast
+            connect(clipboard(), &Clipboard::updateCountdown, m_copyToast, &CopyToast::showCountdown);
+        }
 
         // Appearance panel changes (accent, density, corners, custom theme) apply live
         connect(Appearance::notifier(), &AppearanceNotifier::changed, this, &DatabaseView::applyTheme);
@@ -152,6 +175,11 @@ namespace ModernUI
     EntryEditorPanel* DatabaseView::editor() const
     {
         return m_editor;
+    }
+
+    QuickDatabaseView* DatabaseView::quickView() const
+    {
+        return m_quickView;
     }
 
     void DatabaseView::interceptClassicEditor()
@@ -167,8 +195,10 @@ namespace ModernUI
             }
             return;
         }
-        if (m_allowClassicEditor) {
-            return; // "More options" explicitly asked for the full standard editor
+        if (m_allowClassicEditor || m_quickView) {
+            // "More options" explicitly asked for the full standard editor. The Qt Quick view has no editor
+            // of its own yet and uses the standard one.
+            return;
         }
 
         // Redirect New/Edit (toolbar, menus, shortcuts, double-click) to the Modern editor.
@@ -326,6 +356,11 @@ namespace ModernUI
         m_entryList->applyTheme(Theme::forPanel(ColorRole::List));
         m_details->applyTheme(Theme::forPanel(ColorRole::Details));
         m_copyToast->applyTheme(theme);
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        if (m_quickView) {
+            m_quickView->applyTheme();
+        }
+#endif
         m_applyingTheme = false;
     }
 } // namespace ModernUI

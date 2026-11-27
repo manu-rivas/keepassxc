@@ -1,0 +1,43 @@
+// Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
+// SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
+// Modern UI (fork addition): Qt Quick renderer. Presentation only; see QuickBridge for the contract.
+
+import QtQuick
+import QtQuick.Controls.Basic
+
+// Flat icon-only button; the accessible name doubles as the tooltip
+AbstractButton {
+    id: button
+    property string iconName
+    property var pal: theme.main
+    property int iconSize: 16
+    property bool subtle: false
+
+    implicitWidth: 28
+    implicitHeight: 28
+    focusPolicy: Qt.TabFocus
+    hoverEnabled: true
+    Accessible.name: text
+    Accessible.role: Accessible.Button
+    display: AbstractButton.IconOnly
+
+    ToolTip.visible: hovered && text.length > 0
+    ToolTip.delay: 600
+    ToolTip.text: text
+
+    background: Rectangle {
+        radius: theme.radiusSm
+        color: button.down ? button.pal.surfaceSelected : button.hovered ? button.pal.surfaceHover : "transparent"
+        border.width: button.visualFocus ? 2 : 0
+        border.color: button.pal.focusRing
+    }
+    contentItem: Item {
+        ModernIcon {
+            anchors.centerIn: parent
+            name: button.iconName
+            size: button.iconSize
+            color: button.enabled ? (button.hovered ? button.pal.textPrimary : button.pal.textSecondary)
+                                  : button.pal.textTertiary
+        }
+    }
+}
