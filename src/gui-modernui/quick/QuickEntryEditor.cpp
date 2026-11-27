@@ -17,15 +17,20 @@
 
 #include "QuickEntryEditor.h"
 
+#include <QColorDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
+#include <QProcessEnvironment>
 #include <QQuickItem>
 #include <QRegularExpression>
+#include <QSysInfo>
+#include <QTimer>
 
 #include "config-keepassx.h"
 
 #include "core/AutoTypeAssociations.h"
+#include "core/Base32.h"
 #include "core/Clock.h"
 #include "core/Config.h"
 #include "core/CustomData.h"
@@ -41,6 +46,7 @@
 #include "core/Totp.h"
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/theme/Theme.h"
+#include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
@@ -48,6 +54,12 @@
 
 #ifdef KPXC_FEATURE_BROWSER
 #include "browser/BrowserService.h"
+#endif
+#ifdef KPXC_FEATURE_SSHAGENT
+#include "sshagent/KeeAgentSettings.h"
+#include "sshagent/OpenSSHKey.h"
+#include "sshagent/OpenSSHKeyGen.h"
+#include "sshagent/SSHAgent.h"
 #endif
 
 namespace ModernUI
@@ -99,6 +111,37 @@ namespace ModernUI
             auto item = qobject_cast<QQuickItem*>(value.value<QObject*>());
             return item ? item->property(TextProperty).toString() : QString();
         }
+
+        QString formatTime(const QDateTime& time)
+        {
+            return QLocale().toString(time.toLocalTime(), QLocale::ShortFormat);
+        }
+
+        bool isTotpAttribute(const QString& key)
+        {
+            return key == Totp::ATTRIBUTE_OTP || key == Totp::ATTRIBUTE_SEED || key == Totp::ATTRIBUTE_SETTINGS;
+        }
+
+#ifdef KPXC_FEATURE_SSHAGENT
+        const QString KeeAgentAttachment = QStringLiteral("KeeAgent.settings");
+
+        // As EditEntryWidget::toKeeAgentSettings()
+        void applySshSettings(KeeAgentSettings& settings, const QVariantMap& ssh)
+        {
+            settings.setAddAtDatabaseOpen(ssh.value(QStringLiteral("addAtOpen")).toBool());
+            settings.setRemoveAtDatabaseClose(ssh.value(QStringLiteral("removeAtClose")).toBool());
+            settings.setUseConfirmConstraintWhenAdding(ssh.value(QStringLiteral("confirm")).toBool());
+            settings.setUseLifetimeConstraintWhenAdding(ssh.value(QStringLiteral("useLifetime")).toBool());
+            settings.setLifetimeConstraintDuration(ssh.value(QStringLiteral("lifetime"), 600).toInt());
+            settings.setSelectedType(ssh.value(QStringLiteral("type")).toString() == QStringLiteral("attachment")
+                                         ? QStringLiteral("attachment")
+                                         : QStringLiteral("file"));
+            settings.setAttachmentName(ssh.value(QStringLiteral("attachment")).toString());
+            settings.setFileName(ssh.value(QStringLiteral("file")).toString());
+            // Not used by KeePassXC; set for compatibility as the standard editor does
+            settings.setAllowUseOfSshKey(settings.addAtDatabaseOpen() || settings.removeAtDatabaseClose());
+        }
+#endif
     } // namespace
 
     QuickEntryEditor::QuickEntryEditor(DatabaseWidget* dbWidget,
@@ -115,8 +158,9 @@ namespace ModernUI
         , m_icons(new QuickIconLibrary(dbWidget, imageKey, this))
     {
         if (entry) {
-            for (const auto& key : entry->attributes()->customKeys()) {
-                if (isPreservedKey(key)) {
+            // keys(), not customKeys(): customKeys() leaves out the passkey attributes, which must be preserved
+            for (const auto& key : entry->attributes()->keys()) {
+                if (!EntryAttributes::isDefaultAttribute(key) && isPreservedKey(key)) {
                     m_preservedKeys << key;
                 }
             }
@@ -141,6 +185,7 @@ namespace ModernUI
         }
         emit loaded();
         emit attachmentsChanged();
+        emit sshSettingsChanged();
     }
 
     bool QuickEntryEditor::creating() const
@@ -493,6 +538,12 @@ namespace ModernUI
             m_attachments->remove(name);
             setModified(true);
             emit attachmentsChanged();
+#ifdef KPXC_FEATURE_SSHAGENT
+            // Removing the settings attachment by hand resets the SSH agent settings (as the standard editor)
+            if (name == KeeAgentAttachment) {
+                emit sshSettingsChanged();
+            }
+#endif
         }
     }
 
@@ -550,6 +601,462 @@ namespace ModernUI
     bool QuickEntryEditor::hasTotp() const
     {
         return m_entry && m_entry->hasTotp();
+    }
+
+    // ---- SSH agent
+
+    bool QuickEntryEditor::sshAvailable() const
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        return sshAgent()->isEnabled();
+#else
+        return false;
+#endif
+    }
+
+    bool QuickEntryEditor::sshAgentRunning() const
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        return sshAgent()->isEnabled() && sshAgent()->isAgentRunning();
+#else
+        return false;
+#endif
+    }
+
+    QVariantMap QuickEntryEditor::sshSettings() const
+    {
+        QVariantMap map;
+#ifdef KPXC_FEATURE_SSHAGENT
+        KeeAgentSettings settings;
+        if (m_attachments->hasKey(KeeAgentAttachment)) {
+            settings.fromXml(m_attachments->value(KeeAgentAttachment));
+        }
+        map = {{QStringLiteral("addAtOpen"), settings.addAtDatabaseOpen()},
+               {QStringLiteral("removeAtClose"), settings.removeAtDatabaseClose()},
+               {QStringLiteral("confirm"), settings.useConfirmConstraintWhenAdding()},
+               {QStringLiteral("useLifetime"), settings.useLifetimeConstraintWhenAdding()},
+               {QStringLiteral("lifetime"), settings.lifetimeConstraintDuration()},
+               {QStringLiteral("type"), settings.selectedType()},
+               {QStringLiteral("attachment"), settings.attachmentName()},
+               {QStringLiteral("file"), settings.fileName()}};
+#endif
+        return map;
+    }
+
+    QString QuickEntryEditor::sshDefaultComment() const
+    {
+        // As OpenSSHKeyGenDialog (user@host), without a network lookup
+        return QStringLiteral("%1@%2").arg(QProcessEnvironment::systemEnvironment().value(QStringLiteral("USER")),
+                                           QSysInfo::machineHostName());
+    }
+
+    bool QuickEntryEditor::openSshKey(const QVariantMap& ssh,
+                                      const QString& username,
+                                      QQuickItem* password,
+                                      bool decrypt,
+                                      OpenSSHKey& key)
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        KeeAgentSettings settings;
+        applySshSettings(settings, ssh);
+        if (!settings.keyConfigured()) {
+            return false;
+        }
+        auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
+        // The password is read from its input here and passed on; it is not kept
+        if (!settings.toOpenSSHKey(username,
+                                   password ? password->property(TextProperty).toString() : QString(),
+                                   db ? db->filePath() : QString(),
+                                   m_attachments.data(),
+                                   key,
+                                   decrypt)) {
+            setError(settings.errorString());
+            return false;
+        }
+        return true;
+#else
+        Q_UNUSED(ssh)
+        Q_UNUSED(username)
+        Q_UNUSED(password)
+        Q_UNUSED(decrypt)
+        Q_UNUSED(key)
+        return false;
+#endif
+    }
+
+    QVariantMap
+    QuickEntryEditor::sshKeyInfo(const QVariantMap& ssh, const QString& username, QQuickItem* password, bool decrypt)
+    {
+        QVariantMap info;
+#ifdef KPXC_FEATURE_SSHAGENT
+        OpenSSHKey key;
+        if (!openSshKey(ssh, username, password, decrypt, key)) {
+            if (decrypt) {
+                setError(tr("Failed to decrypt SSH key, ensure password is correct."));
+            }
+            return info;
+        }
+        setError({});
+        if (!key.fingerprint().isEmpty()) {
+            info.insert(QStringLiteral("fingerprint"),
+                        key.fingerprint(QCryptographicHash::Md5) + QLatin1Char('\n')
+                            + key.fingerprint(QCryptographicHash::Sha256));
+        }
+        info.insert(QStringLiteral("comment"), key.comment());
+        info.insert(QStringLiteral("publicKey"), key.publicKey());
+        info.insert(QStringLiteral("encrypted"), key.encrypted() && !decrypt);
+        if (sshAgentRunning()) {
+            // As EditEntryWidget::updateSSHAgentKeyInfo()
+            sshAgent()->setAutoRemoveOnLock(key, ssh.value(QStringLiteral("removeAtClose")).toBool());
+        }
+#else
+        Q_UNUSED(ssh)
+        Q_UNUSED(username)
+        Q_UNUSED(password)
+        Q_UNUSED(decrypt)
+#endif
+        return info;
+    }
+
+    bool QuickEntryEditor::addKeyToAgent(const QVariantMap& ssh, const QString& username, QQuickItem* password)
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        OpenSSHKey key;
+        auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
+        if (!db || !openSshKey(ssh, username, password, true, key)) {
+            return false;
+        }
+        KeeAgentSettings settings;
+        applySshSettings(settings, ssh);
+        if (!sshAgent()->addIdentity(key, settings, db->uuid())) {
+            setError(sshAgent()->errorString());
+            return false;
+        }
+        setError({});
+        return true;
+#else
+        Q_UNUSED(ssh)
+        Q_UNUSED(username)
+        Q_UNUSED(password)
+        return false;
+#endif
+    }
+
+    bool QuickEntryEditor::removeKeyFromAgent(const QVariantMap& ssh, const QString& username, QQuickItem* password)
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        OpenSSHKey key;
+        if (!openSshKey(ssh, username, password, false, key)) {
+            return false;
+        }
+        if (!sshAgent()->removeIdentity(key)) {
+            setError(sshAgent()->errorString());
+            return false;
+        }
+        setError({});
+        return true;
+#else
+        Q_UNUSED(ssh)
+        Q_UNUSED(username)
+        Q_UNUSED(password)
+        return false;
+#endif
+    }
+
+    bool QuickEntryEditor::clearAgent()
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        if (!sshAgent()->clearAllAgentIdentities()) {
+            setError(sshAgent()->errorString());
+            return false;
+        }
+        setError({});
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    QString QuickEntryEditor::browsePrivateKey()
+    {
+        if (!m_dbWidget) {
+            return {};
+        }
+        auto fileName =
+            fileDialog()->getOpenFileName(m_dbWidget, tr("Select private key"), FileDialog::getLastDir("sshagent"));
+        if (!fileName.isEmpty()) {
+            FileDialog::saveLastDir("sshagent", fileName);
+            setModified(true);
+        }
+        return fileName;
+    }
+
+    QString QuickEntryEditor::generateSshKey(const QString& type, int bits, const QString& comment)
+    {
+#ifdef KPXC_FEATURE_SSHAGENT
+        // As OpenSSHKeyGenDialog::accept() and EditEntryWidget::generatePrivateKey(); the key goes into the
+        // attachments being edited (committed on save), never into QML
+        OpenSSHKey key;
+        bool ok = false;
+        if (type == QStringLiteral("Ed25519")) {
+            ok = OpenSSHKeyGen::generateEd25519(key);
+        } else if (type == QStringLiteral("RSA") && (bits == 2048 || bits == 3072 || bits == 4096)) {
+            ok = OpenSSHKeyGen::generateRSA(key, bits);
+        } else if (type == QStringLiteral("ECDSA") && (bits == 256 || bits == 384 || bits == 521)) {
+            ok = OpenSSHKeyGen::generateECDSA(key, bits);
+        }
+        if (!ok) {
+            setError(tr("The SSH key could not be generated."));
+            return {};
+        }
+        key.setComment(comment);
+
+        QString keyPrefix = key.type();
+        if (keyPrefix.startsWith(QStringLiteral("ecdsa"))) {
+            keyPrefix = QStringLiteral("id_ecdsa");
+        } else {
+            keyPrefix.replace(QStringLiteral("ssh-"), QStringLiteral("id_"));
+        }
+        for (int i = 0; i < 10; ++i) {
+            QString keyName = keyPrefix;
+            if (i > 0) {
+                keyName += QStringLiteral(".") + QString::number(i);
+            }
+            if (!m_attachments->hasKey(keyName)) {
+                m_attachments->set(keyName, key.privateKey().toUtf8());
+                setError({});
+                setModified(true);
+                emit attachmentsChanged();
+                return keyName;
+            }
+        }
+        setError(tr("The SSH key could not be generated."));
+#else
+        Q_UNUSED(type)
+        Q_UNUSED(bits)
+        Q_UNUSED(comment)
+#endif
+        return {};
+    }
+
+    void QuickEntryEditor::copyPublicKey(const QString& publicKey)
+    {
+        if (!publicKey.isEmpty()) {
+            clipboard()->setText(publicKey);
+        }
+    }
+
+    // ---- Colors, properties and plugin data
+
+    QString QuickEntryEditor::foregroundColor() const
+    {
+        return m_source ? m_source->foregroundColor() : QString();
+    }
+
+    QString QuickEntryEditor::backgroundColor() const
+    {
+        return m_source ? m_source->backgroundColor() : QString();
+    }
+
+    QString QuickEntryEditor::pickColor(const QString& current)
+    {
+        const auto color = QColorDialog::getColor(QColor(current), m_dbWidget);
+        if (!color.isValid()) {
+            return current;
+        }
+        setModified(true);
+        return color.name();
+    }
+
+    QString QuickEntryEditor::uuid() const
+    {
+        return m_entry ? Tools::uuidToHex(m_entry->uuid()) : QString();
+    }
+
+    QString QuickEntryEditor::created() const
+    {
+        return m_entry ? formatTime(m_entry->timeInfo().creationTime()) : QString();
+    }
+
+    QString QuickEntryEditor::lastModified() const
+    {
+        return m_source ? formatTime(m_source->timeInfo().lastModificationTime()) : QString();
+    }
+
+    QString QuickEntryEditor::lastAccessed() const
+    {
+        return m_entry ? formatTime(m_entry->timeInfo().lastAccessTime()) : QString();
+    }
+
+    QVariantList QuickEntryEditor::customData() const
+    {
+        QVariantList list;
+        if (m_entry) {
+            for (const auto& key : m_entry->customData()->keys()) {
+                if (!m_removedCustomData.contains(key)) {
+                    list << QVariantMap{{QStringLiteral("key"), key},
+                                        {QStringLiteral("value"), m_entry->customData()->value(key)}};
+                }
+            }
+        }
+        return list;
+    }
+
+    void QuickEntryEditor::removeCustomData(const QString& key)
+    {
+        if (!m_entry || !m_entry->customData()->contains(key) || m_removedCustomData.contains(key)) {
+            return;
+        }
+        // Same confirmation as EditWidgetProperties::removeSelectedPluginData()
+        auto result = MessageBox::question(m_dbWidget,
+                                           tr("Delete plugin data?"),
+                                           tr("Do you really want to delete the selected plugin data?\n"
+                                              "This may cause the affected plugins to malfunction."),
+                                           MessageBox::Delete | MessageBox::Cancel,
+                                           MessageBox::Cancel);
+        if (result == MessageBox::Delete) {
+            m_removedCustomData << key;
+            setModified(true);
+            emit customDataChanged();
+        }
+    }
+
+    // ---- Passkey
+
+    bool QuickEntryEditor::passkeysAvailable() const
+    {
+#ifdef KPXC_FEATURE_BROWSER
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    bool QuickEntryEditor::hasPasskey() const
+    {
+        return m_entry && !m_removePasskey && m_entry->hasPasskey();
+    }
+
+    QString QuickEntryEditor::passkeyRelyingParty() const
+    {
+        return hasPasskey() ? m_entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY) : QString();
+    }
+
+    QString QuickEntryEditor::passkeyUsername() const
+    {
+        return hasPasskey() ? m_entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_USERNAME) : QString();
+    }
+
+    void QuickEntryEditor::removePasskey()
+    {
+        if (!hasPasskey()) {
+            return;
+        }
+        // Same confirmation as DatabaseWidget::removePasskeyFromEntry(); applied on save
+        auto result = MessageBox::question(m_dbWidget,
+                                           tr("Remove passkey from entry"),
+                                           tr("Do you want to remove the passkey from this entry?"),
+                                           MessageBox::Remove | MessageBox::Cancel);
+        if (result == MessageBox::Remove) {
+            m_removePasskey = true;
+            setModified(true);
+            emit passkeyChanged();
+        }
+    }
+
+    void QuickEntryEditor::importPasskey(const QVariantMap& form)
+    {
+#ifdef KPXC_FEATURE_BROWSER
+        QPointer<DatabaseWidget> dbWidget = m_dbWidget;
+        if (m_modified || m_create) {
+            if (!save(form)) {
+                return;
+            }
+        } else if (m_entry) {
+            emit finished(m_entry);
+        } else {
+            return;
+        }
+        // The editor is closed and the entry selected; the existing importer works on the selected entry
+        QTimer::singleShot(0, dbWidget, [dbWidget] {
+            if (dbWidget) {
+                dbWidget->showImportPasskeyDialog(true);
+            }
+        });
+#else
+        Q_UNUSED(form)
+#endif
+    }
+
+    // ---- One-time password
+
+    QString QuickEntryEditor::totpType() const
+    {
+        const auto settings = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        if (!settings) {
+            return QStringLiteral("default");
+        }
+        if (settings->encoder.shortName == Totp::STEAM_SHORTNAME) {
+            return QStringLiteral("steam");
+        }
+        return Totp::hasCustomSettings(settings) ? QStringLiteral("custom") : QStringLiteral("default");
+    }
+
+    int QuickEntryEditor::totpDigits() const
+    {
+        const auto settings = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        return settings && totpType() == QStringLiteral("custom") ? static_cast<int>(settings->digits)
+                                                                  : static_cast<int>(Totp::DEFAULT_DIGITS);
+    }
+
+    int QuickEntryEditor::totpStep() const
+    {
+        const auto settings = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        return static_cast<int>(settings ? settings->step : Totp::DEFAULT_STEP);
+    }
+
+    int QuickEntryEditor::totpAlgorithm() const
+    {
+        const auto settings = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        return static_cast<int>(settings ? settings->algorithm : Totp::DEFAULT_ALGORITHM);
+    }
+
+    QString QuickEntryEditor::totpWarning() const
+    {
+        const auto settings = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        return settings ? Totp::checkValidSettings(settings) : QString();
+    }
+
+    QVariantList QuickEntryEditor::totpAlgorithms() const
+    {
+        QVariantList list;
+        for (const auto& item : Totp::supportedAlgorithms()) {
+            list << QVariantMap{{QStringLiteral("value"), QString::number(static_cast<int>(item.second))},
+                                {QStringLiteral("label"), item.first}};
+        }
+        return list;
+    }
+
+    void QuickEntryEditor::fillTotpSecret(QQuickItem* input) const
+    {
+        const auto settings = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        if (input && settings) {
+            auto key = settings->key;
+            input->setProperty(TextProperty, key.remove(QLatin1Char('=')));
+        }
+    }
+
+    bool QuickEntryEditor::confirmRemoveTotp()
+    {
+        auto answer = MessageBox::question(m_dbWidget,
+                                           tr("Confirm Remove TOTP Settings"),
+                                           tr("Are you sure you want to delete TOTP settings for this entry?"),
+                                           MessageBox::Delete | MessageBox::Cancel);
+        if (answer == MessageBox::Delete) {
+            setModified(true);
+            return true;
+        }
+        return false;
     }
 
     bool QuickEntryEditor::modified() const
@@ -663,6 +1170,48 @@ namespace ModernUI
             return false;
         }
 
+        // One-time password: same rules as TotpSetupDialog::saveSettings(); an empty secret removes it
+        const auto totp = form.value(QStringLiteral("totp")).toMap();
+        const bool totpChanged = totp.value(QStringLiteral("changed")).toBool();
+        QSharedPointer<Totp::Settings> totpSettings;
+        if (totpChanged) {
+            auto key = inputText(totp.value(QStringLiteral("input")))
+                           .toUpper()
+                           .remove(QLatin1Char(' '))
+                           .remove(QLatin1Char('='))
+                           .trimmed()
+                           .toLatin1();
+            if (!Base32::sanitizeInput(key).startsWith(key)) {
+                setError(tr("The one-time password secret must be in Base32 format (for example JBSWY3DPEHPK3PXP)."));
+                return false;
+            }
+            if (!key.isEmpty()) {
+                const auto type = totp.value(QStringLiteral("type")).toString();
+                QString encShortName;
+                uint digits = Totp::DEFAULT_DIGITS;
+                uint step = Totp::DEFAULT_STEP;
+                auto algorithm = Totp::DEFAULT_ALGORITHM;
+                auto format = Totp::DEFAULT_FORMAT;
+                if (type == QStringLiteral("steam")) {
+                    digits = Totp::STEAM_DIGITS;
+                    encShortName = Totp::STEAM_SHORTNAME;
+                } else if (type == QStringLiteral("custom")) {
+                    algorithm = static_cast<Totp::Algorithm>(totp.value(QStringLiteral("algorithm")).toInt());
+                    step = qBound(1, totp.value(QStringLiteral("step")).toInt(), 86400);
+                    digits = qBound(6, totp.value(QStringLiteral("digits")).toInt(), 10);
+                }
+                const auto existing = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+                if (existing) {
+                    format = existing->format;
+                    if (format == Totp::StorageFormat::LEGACY && type == QStringLiteral("custom")) {
+                        // Implicitly upgrade to the OTPURL format to allow for custom settings
+                        format = Totp::DEFAULT_FORMAT;
+                    }
+                }
+                totpSettings = Totp::createSettings(key, digits, step, format, encShortName, algorithm);
+            }
+        }
+
         auto apply = [&](Entry* entry) {
             entry->setTitle(singleLine(form.value(QStringLiteral("title")).toString()));
             entry->setUsername(singleLine(form.value(QStringLiteral("username")).toString()));
@@ -684,7 +1233,22 @@ namespace ModernUI
             // Custom attributes: edited fields plus preserved keys, committed in one step
             EntryAttributes custom;
             for (const auto& key : asConst(m_preservedKeys)) {
+                if (totpChanged && isTotpAttribute(key)) {
+                    continue;
+                }
                 custom.set(key, entry->attributes()->value(key), entry->attributes()->isProtected(key));
+            }
+            if (totpSettings) {
+                // The attributes Entry::setTotp() writes (that call cannot be nested in this update)
+                const auto text = Totp::writeSettings(totpSettings,
+                                                      entry->resolveMultiplePlaceholders(entry->title()),
+                                                      entry->resolveMultiplePlaceholders(entry->username()));
+                if (totpSettings->format != Totp::StorageFormat::LEGACY) {
+                    custom.set(Totp::ATTRIBUTE_OTP, text, true);
+                } else {
+                    custom.set(Totp::ATTRIBUTE_SEED, totpSettings->key, true);
+                    custom.set(Totp::ATTRIBUTE_SETTINGS, text);
+                }
             }
             for (const auto& field : asConst(fields)) {
                 custom.set(field.name, field.value, field.protect);
@@ -694,6 +1258,25 @@ namespace ModernUI
             }
 
             entry->attachments()->copyDataFrom(m_attachments.data());
+#ifdef KPXC_FEATURE_SSHAGENT
+            // SSH agent settings, written as an attachment after the attachments (EditEntryWidget::updateEntryData)
+            if (sshAvailable() && form.contains(QStringLiteral("ssh"))) {
+                KeeAgentSettings settings;
+                settings.fromEntry(entry); // keeps the values this editor does not show
+                applySshSettings(settings, form.value(QStringLiteral("ssh")).toMap());
+                settings.toEntry(entry);
+            }
+#endif
+
+            // Colors
+            for (const bool foreground : {true, false}) {
+                const auto key = foreground ? QStringLiteral("foregroundColor") : QStringLiteral("backgroundColor");
+                if (form.contains(key)) {
+                    const QColor color(form.value(key).toString());
+                    const auto name = color.isValid() ? color.name() : QString();
+                    foreground ? entry->setForegroundColor(name) : entry->setBackgroundColor(name);
+                }
+            }
 
             // Icon (as EditEntryWidget::updateEntryData)
             const auto iconUuid = Tools::hexToUuid(form.value(QStringLiteral("iconUuid")).toString());
@@ -721,6 +1304,11 @@ namespace ModernUI
                 entry->autoTypeAssociations()->copyDataFrom(&associations);
             }
 
+            // Plugin data removed in the Properties section
+            for (const auto& key : asConst(m_removedCustomData)) {
+                entry->customData()->remove(key);
+            }
+
             // Browser integration (as EditEntryWidget::updateBrowser): options set by the group are not stored
             const auto browser = form.value(QStringLiteral("browser")).toMap();
             for (const auto& option : browserOptionList()) {
@@ -739,6 +1327,10 @@ namespace ModernUI
             const bool exclude = form.value(QStringLiteral("excludeFromReports")).toBool();
             if (entry->excludeFromReports() != exclude) {
                 entry->setExcludeFromReports(exclude);
+            }
+
+            if (m_removePasskey && entry->hasPasskey()) {
+                entry->removePasskey();
             }
         };
 
@@ -761,6 +1353,8 @@ namespace ModernUI
             apply(m_entry);
             m_entry->endUpdate();
         }
+        m_removedCustomData.clear();
+        m_removePasskey = false;
         setError({});
         setModified(false);
         emit finished(m_entry);

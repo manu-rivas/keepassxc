@@ -31,6 +31,7 @@ class DatabaseWidget;
 class Entry;
 class EntryAttachments;
 class Group;
+class OpenSSHKey;
 class QQuickItem;
 
 namespace ModernUI
@@ -48,7 +49,12 @@ namespace ModernUI
      * group's icon and setGroup(). Attachments are edited on a copy and committed with copyDataFrom(). Custom
      * attributes managed by other flows (TOTP settings, passkeys) are preserved. Restoring a history item
      * loads its values into the editor (as the standard editor does); nothing changes until Save.
-     * SSH agent, colors, properties and passkey data stay in the standard editor ("Advanced").
+     *
+     * The advanced settings follow the standard editor too: SSH agent (KeeAgentSettings, written with toEntry()
+     * after the attachments), colors, properties and plugin data, passkey (metadata only: the private key never
+     * leaves the entry; removing it calls Entry::removePasskey(), importing uses the existing importer) and the
+     * one-time password (TotpSetupDialog rules; the secret is filled into and read from its input in C++ and
+     * written as the same attributes Entry::setTotp() writes, inside the single update).
      */
     class QuickEntryEditor : public QObject
     {
@@ -86,6 +92,35 @@ namespace ModernUI
         // [{index, time, title, username}], newest first, without items marked for deletion
         Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
         Q_PROPERTY(QString restoredFrom READ restoredFrom NOTIFY loaded)
+        // SSH agent (KPXC_FEATURE_SSHAGENT and enabled in the settings)
+        Q_PROPERTY(bool sshAvailable READ sshAvailable CONSTANT)
+        Q_PROPERTY(bool sshAgentRunning READ sshAgentRunning NOTIFY loaded)
+        // {addAtOpen, removeAtClose, confirm, useLifetime, lifetime, type ("attachment"/"file"), attachment, file}
+        Q_PROPERTY(QVariantMap sshSettings READ sshSettings NOTIFY sshSettingsChanged)
+        Q_PROPERTY(QString sshDefaultComment READ sshDefaultComment CONSTANT)
+        // Colors ("#rrggbb" or empty)
+        Q_PROPERTY(QString foregroundColor READ foregroundColor NOTIFY loaded)
+        Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY loaded)
+        // Properties
+        Q_PROPERTY(QString uuid READ uuid CONSTANT)
+        Q_PROPERTY(QString created READ created NOTIFY loaded)
+        Q_PROPERTY(QString lastModified READ lastModified NOTIFY loaded)
+        Q_PROPERTY(QString lastAccessed READ lastAccessed NOTIFY loaded)
+        // [{key, value}] of the plugin data, without the keys marked for removal
+        Q_PROPERTY(QVariantList customData READ customData NOTIFY customDataChanged)
+        // Passkey metadata (never the private key)
+        Q_PROPERTY(bool passkeysAvailable READ passkeysAvailable CONSTANT)
+        Q_PROPERTY(bool hasPasskey READ hasPasskey NOTIFY passkeyChanged)
+        Q_PROPERTY(QString passkeyRelyingParty READ passkeyRelyingParty NOTIFY passkeyChanged)
+        Q_PROPERTY(QString passkeyUsername READ passkeyUsername NOTIFY passkeyChanged)
+        // One-time password settings (the secret is loaded with fillTotpSecret())
+        Q_PROPERTY(QString totpType READ totpType NOTIFY loaded)
+        Q_PROPERTY(int totpDigits READ totpDigits NOTIFY loaded)
+        Q_PROPERTY(int totpStep READ totpStep NOTIFY loaded)
+        Q_PROPERTY(int totpAlgorithm READ totpAlgorithm NOTIFY loaded)
+        Q_PROPERTY(QString totpWarning READ totpWarning NOTIFY loaded)
+        // [{value, label}]
+        Q_PROPERTY(QVariantList totpAlgorithms READ totpAlgorithms CONSTANT)
         Q_PROPERTY(bool modified READ modified WRITE setModified NOTIFY modifiedChanged)
         Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
@@ -125,6 +160,27 @@ namespace ModernUI
         int attachmentCount() const;
         QVariantList history() const;
         QString restoredFrom() const;
+        bool sshAvailable() const;
+        bool sshAgentRunning() const;
+        QVariantMap sshSettings() const;
+        QString sshDefaultComment() const;
+        QString foregroundColor() const;
+        QString backgroundColor() const;
+        QString uuid() const;
+        QString created() const;
+        QString lastModified() const;
+        QString lastAccessed() const;
+        QVariantList customData() const;
+        bool passkeysAvailable() const;
+        bool hasPasskey() const;
+        QString passkeyRelyingParty() const;
+        QString passkeyUsername() const;
+        QString totpType() const;
+        int totpDigits() const;
+        int totpStep() const;
+        int totpAlgorithm() const;
+        QString totpWarning() const;
+        QVariantList totpAlgorithms() const;
         bool modified() const;
         void setModified(bool modified);
         QString error() const;
@@ -147,10 +203,43 @@ namespace ModernUI
         Q_INVOKABLE void deleteAllHistory();
 
         /**
+         * SSH agent key of the settings in ssh (the sshSettings keys), read as KeeAgentSettings::toOpenSSHKey()
+         * does with the entry's username and the password input. Returns {fingerprint, comment, publicKey,
+         * encrypted, error}; only public data. With decrypt, the key is decrypted (in C++) to read its comment.
+         */
+        Q_INVOKABLE QVariantMap sshKeyInfo(const QVariantMap& ssh,
+                                           const QString& username,
+                                           QQuickItem* password,
+                                           bool decrypt = false);
+        Q_INVOKABLE bool addKeyToAgent(const QVariantMap& ssh, const QString& username, QQuickItem* password);
+        Q_INVOKABLE bool removeKeyFromAgent(const QVariantMap& ssh, const QString& username, QQuickItem* password);
+        Q_INVOKABLE bool clearAgent();
+        Q_INVOKABLE QString browsePrivateKey();
+        // Generates a key with OpenSSHKeyGen into a new attachment (named as the standard editor does); returns its
+        // name, or an empty string. type: "Ed25519", "RSA" or "ECDSA".
+        Q_INVOKABLE QString generateSshKey(const QString& type, int bits, const QString& comment);
+        Q_INVOKABLE void copyPublicKey(const QString& publicKey);
+
+        // Opens the color dialog; returns the picked color, or current when cancelled
+        Q_INVOKABLE QString pickColor(const QString& current);
+        // Marks plugin data for removal after confirmation (applied on save)
+        Q_INVOKABLE void removeCustomData(const QString& key);
+
+        // Marks the passkey for removal after confirmation (applied on save)
+        Q_INVOKABLE void removePasskey();
+        // Saves when needed, closes the editor and runs the existing passkey importer on the entry
+        Q_INVOKABLE void importPasskey(const QVariantMap& form);
+
+        Q_INVOKABLE void fillTotpSecret(QQuickItem* input) const;
+        Q_INVOKABLE bool confirmRemoveTotp();
+
+        /**
          * Validates and commits the form. Keys: title, username, url, notes, tags, expires, expiry
          * ("yyyy-MM-dd"), password (the input item), fields ([{name, protected, input}]), iconNumber,
          * iconUuid, autoTypeEnabled, customSequence, sequence, associations ([{window, sequence}]),
-         * browser ({option key: bool}), excludeFromReports. Returns false and sets error on invalid input.
+         * browser ({option key: bool}), excludeFromReports, ssh (sshSettings keys), foregroundColor,
+         * backgroundColor, totp ({changed, input, type ("default"/"steam"/"custom"), digits, step, algorithm}).
+         * Returns false and sets error on invalid input.
          */
         Q_INVOKABLE bool save(const QVariantMap& form);
         Q_INVOKABLE void cancel();
@@ -164,6 +253,9 @@ namespace ModernUI
         void loaded();
         void attachmentsChanged();
         void historyChanged();
+        void sshSettingsChanged();
+        void customDataChanged();
+        void passkeyChanged();
         void modifiedChanged();
         void errorChanged();
 
@@ -171,6 +263,11 @@ namespace ModernUI
         void loadFrom(Entry* source);
         void setError(const QString& error);
         QList<Entry*> visibleHistory() const;
+        bool openSshKey(const QVariantMap& ssh,
+                        const QString& username,
+                        QQuickItem* password,
+                        bool decrypt,
+                        OpenSSHKey& key);
 
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<Entry> m_entry;
@@ -184,6 +281,8 @@ namespace ModernUI
         QStringList m_fieldKeys;
         QScopedPointer<EntryAttachments> m_attachments;
         QList<Entry*> m_deletedHistory;
+        QStringList m_removedCustomData;
+        bool m_removePasskey = false;
         QuickIconLibrary* m_icons;
     };
 } // namespace ModernUI

@@ -17,12 +17,15 @@
 
 #include "QuickGroupEditor.h"
 
+#include <QLocale>
 #include <QScopedPointer>
 
 #include "config-keepassx.h"
 #include "core/Clock.h"
 #include "core/Config.h"
+#include "core/CustomData.h"
 #include "core/Database.h"
+#include "core/Global.h"
 #include "core/Group.h"
 #include "core/Tools.h"
 #include "gui/DatabaseWidget.h"
@@ -290,6 +293,9 @@ namespace ModernUI
         } else {
             QScopedPointer<Group> temporary(m_group->clone(Entry::CloneNoFlags, Group::CloneNoFlags));
             apply(temporary.data(), m_group);
+            for (const auto& key : asConst(m_removedCustomData)) {
+                temporary->customData()->remove(key);
+            }
             m_group->copyDataFrom(temporary.data());
             saved = m_group;
         }
@@ -303,10 +309,72 @@ namespace ModernUI
         }
 
         m_discardOnCancel = false;
+        m_removedCustomData.clear();
         setError({});
         setModified(false);
         emit finished(saved);
         return true;
+    }
+
+    QString QuickGroupEditor::uuid() const
+    {
+        return m_group && !m_create ? Tools::uuidToHex(m_group->uuid()) : QString();
+    }
+
+    QString QuickGroupEditor::created() const
+    {
+        return m_group && !m_create
+                   ? QLocale().toString(m_group->timeInfo().creationTime().toLocalTime(), QLocale::ShortFormat)
+                   : QString();
+    }
+
+    QString QuickGroupEditor::lastModified() const
+    {
+        return m_group && !m_create
+                   ? QLocale().toString(m_group->timeInfo().lastModificationTime().toLocalTime(), QLocale::ShortFormat)
+                   : QString();
+    }
+
+    QVariantList QuickGroupEditor::customData() const
+    {
+        QVariantList list;
+        if (m_group && !m_create) {
+            for (const auto& key : m_group->customData()->keys()) {
+                if (!m_removedCustomData.contains(key)) {
+                    list << QVariantMap{{QStringLiteral("key"), key},
+                                        {QStringLiteral("value"), m_group->customData()->value(key)}};
+                }
+            }
+        }
+        return list;
+    }
+
+    bool QuickGroupEditor::keeShareAvailable() const
+    {
+#ifdef KPXC_FEATURE_KEESHARE
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    void QuickGroupEditor::removeCustomData(const QString& key)
+    {
+        if (!m_group || m_create || !m_group->customData()->contains(key) || m_removedCustomData.contains(key)) {
+            return;
+        }
+        // Same confirmation as EditWidgetProperties::removeSelectedPluginData()
+        auto result = MessageBox::question(m_dbWidget,
+                                           tr("Delete plugin data?"),
+                                           tr("Do you really want to delete the selected plugin data?\n"
+                                              "This may cause the affected plugins to malfunction."),
+                                           MessageBox::Delete | MessageBox::Cancel,
+                                           MessageBox::Cancel);
+        if (result == MessageBox::Delete) {
+            m_removedCustomData << key;
+            setModified(true);
+            emit customDataChanged();
+        }
     }
 
     void QuickGroupEditor::cancel()

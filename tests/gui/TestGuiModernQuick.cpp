@@ -38,8 +38,10 @@
 #include "core/Config.h"
 #include "core/Entry.h"
 #include "core/EntryAttachments.h"
+#include "core/EntryAttributes.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
+#include "core/Tools.h"
 #include "core/Totp.h"
 #include "crypto/Crypto.h"
 #include "gui-modernui/InterfaceMode.h"
@@ -62,6 +64,7 @@
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
+#include "sshagent/KeeAgentSettings.h"
 #include "util/TemporaryFile.h"
 
 using ModernUI::Appearance;
@@ -98,8 +101,13 @@ private slots:
     void testEditorAttachments();
     void testEditorHistoryRestoreAndDelete();
     void testSelectionWhileEditingAsks();
+    void testEditorTotpSetup();
+    void testEditorSshAgent();
+    void testEditorColorsAndPluginData();
+    void testEditorPasskey();
     void testGroupEditorEdit();
     void testGroupEditorCreate();
+    void testGroupEditorPropertiesAndPluginData();
     void testGroupEditorCloneCancel();
     void testGroupEditorIconToChildren();
     void testContextMenus();
@@ -278,6 +286,11 @@ QStringList TestGuiModernQuick::qmlStringValues(bool skipTextInputs) const
         }
         const auto meta = object->metaObject();
         for (int i = 0; i < meta->propertyCount(); ++i) {
+            // Object properties hold no string, and reading some of them (ComboBox.popup, ContextMenu.menu)
+            // creates deferred objects outside of a real event
+            if (meta->property(i).metaType().flags() & QMetaType::PointerToQObject) {
+                continue;
+            }
             const auto value = meta->property(i).read(object);
             if (value.canConvert<QString>()) {
                 values << value.toString();
@@ -841,6 +854,196 @@ void TestGuiModernQuick::testSelectionWhileEditingAsks()
     QCOMPARE(m_dbWidget->currentSelectedEntry()->title(), QStringLiteral("Git Hosting"));
 }
 
+void TestGuiModernQuick::testEditorTotpSetup()
+{
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    const int historyBefore = entry->historyItems().size();
+    auto editorItem = item("modernQuickEditor");
+    QVERIFY(item("modernQuickEditorTotp"));
+
+    // Set up: the secret is typed into the masked input and read back in C++ on save
+    QVERIFY(QMetaObject::invokeMethod(editorItem, "startTotpEdit"));
+    auto secret = item("modernQuickEditorTotpSecret");
+    QVERIFY(secret);
+    QCOMPARE(secret->property("echoMode").toInt(), 2 /* TextInput.Password */);
+    QVERIFY(secret->property("inputMethodHints").toInt() & Qt::ImhSensitiveData);
+    secret->setProperty("text", QStringLiteral("gezd gnbv gy3t qojq"));
+    editorItem->setProperty("totpChanged", true);
+    for (const auto name : {"modernQuickEditorTotpType", "modernQuickEditorTotpDigits", "modernQuickEditorTotpStep"}) {
+        QVERIFY2(item(name), name);
+    }
+    item("modernQuickEditorTotpType")->setProperty("value", QStringLiteral("custom"));
+    item("modernQuickEditorTotpDigits")->setProperty("value", 8);
+    item("modernQuickEditorTotpStep")->setProperty("value", 60);
+    QVERIFY(saveEditor());
+    QVERIFY(entry->hasTotp());
+    QCOMPARE(entry->totpSettings()->key, QStringLiteral("GEZDGNBVGY3TQOJQ"));
+    QCOMPARE(entry->totpSettings()->digits, 8u);
+    QCOMPARE(entry->totpSettings()->step, 60u);
+    // One update, one history item (Entry::setTotp() is not nested in the update)
+    QCOMPARE(entry->historyItems().size(), historyBefore + 1);
+
+    // Editing loads the secret into the input only, on demand
+    openEditor(QStringLiteral("Demo Bank"));
+    editorItem = item("modernQuickEditor");
+    QCOMPARE(bridge()->editor()->totpType(), QStringLiteral("custom"));
+    QVERIFY(QMetaObject::invokeMethod(editorItem, "startTotpEdit"));
+    QCOMPARE(item("modernQuickEditorTotpSecret")->property("text").toString(), QStringLiteral("GEZDGNBVGY3TQOJQ"));
+    for (const auto& value : qmlStringValues(true)) {
+        QVERIFY2(!value.contains(QStringLiteral("GEZDGNBVGY3TQOJQ")), "TOTP secret reachable outside its input");
+    }
+
+    // Invalid Base32 is rejected and nothing changes
+    item("modernQuickEditorTotpSecret")->setProperty("text", QStringLiteral("not base32 !"));
+    editorItem->setProperty("totpChanged", true);
+    QVERIFY(!saveEditor());
+    QVERIFY(!bridge()->editor()->error().isEmpty());
+    QCOMPARE(entry->totpSettings()->key, QStringLiteral("GEZDGNBVGY3TQOJQ"));
+
+    // Remove (confirmed), applied on save
+    MessageBox::setNextAnswer(MessageBox::Delete);
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickEditorTotpRemove"), "clicked"));
+    QVERIFY(editorItem->property("totpRemoved").toBool());
+    QVERIFY(saveEditor());
+    QVERIFY(!entry->hasTotp());
+}
+
+void TestGuiModernQuick::testEditorSshAgent()
+{
+    config()->set(Config::SSHAgent_Enabled, true);
+    // Never talk to a real agent from the tests
+    config()->set(Config::SSHAgent_AuthSockOverride, QDir::temp().filePath("kpxc-test-no-agent.sock"));
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    auto editor = bridge()->editor();
+    QVERIFY(editor->sshAvailable());
+    QVERIFY(!editor->sshAgentRunning());
+    QTRY_VERIFY(item("modernQuickEditorSsh")->isVisible());
+
+    // Generate a key into a new attachment (named as the standard editor does)
+    const auto name = editor->generateSshKey(QStringLiteral("Ed25519"), 256, QStringLiteral("test@example"));
+    QCOMPARE(name, QStringLiteral("id_ed25519"));
+    QVERIFY(editor->attachments().size() > 0);
+    // The private key is not exposed to QML: only names and sizes
+    for (const auto& value : qmlStringValues()) {
+        QVERIFY2(!value.contains(QStringLiteral("PRIVATE KEY")), "private key reachable from QML");
+    }
+
+    QVariantMap ssh{{"addAtOpen", false},
+                    {"removeAtClose", true},
+                    {"confirm", true},
+                    {"useLifetime", true},
+                    {"lifetime", 120},
+                    {"type", "attachment"},
+                    {"attachment", name},
+                    {"file", ""}};
+    const auto info = editor->sshKeyInfo(ssh, QString(), nullptr);
+    QVERIFY(info.value("publicKey").toString().startsWith(QStringLiteral("ssh-ed25519 ")));
+    QCOMPARE(info.value("comment").toString(), QStringLiteral("test@example"));
+    QVERIFY(info.value("fingerprint").toString().contains(QStringLiteral("SHA256:")));
+
+    auto form = editorForm();
+    form.insert(QStringLiteral("ssh"), ssh);
+    QVERIFY(editor->save(form));
+    QVERIFY(entry->attachments()->hasKey(name));
+    KeeAgentSettings settings;
+    QVERIFY(settings.fromEntry(entry));
+    QCOMPARE(settings.selectedType(), QStringLiteral("attachment"));
+    QCOMPARE(settings.attachmentName(), name);
+    QVERIFY(settings.removeAtDatabaseClose());
+    QVERIFY(settings.useConfirmConstraintWhenAdding());
+    QCOMPARE(settings.lifetimeConstraintDuration(), 120);
+    QVERIFY(settings.allowUseOfSshKey());
+
+    // The editor shows the saved settings; untouched default settings do not add the attachment
+    openEditor(QStringLiteral("Demo Bank"));
+    QCOMPARE(item("modernQuickEditorSshType")->property("value").toString(), QStringLiteral("attachment"));
+    QVERIFY(item("modernQuickEditorSshRemoveAtClose")->property("checked").toBool());
+    QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
+    QTRY_VERIFY(!bridge()->editor());
+
+    openEditor(QStringLiteral("Git Hosting"));
+    auto other = m_dbWidget->currentSelectedEntry();
+    QVERIFY(saveEditor());
+    QVERIFY(!other->attachments()->hasKey(QStringLiteral("KeeAgent.settings")));
+
+    config()->set(Config::SSHAgent_Enabled, false);
+    config()->set(Config::SSHAgent_AuthSockOverride, QString());
+}
+
+void TestGuiModernQuick::testEditorColorsAndPluginData()
+{
+    selectEntry(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    entry->customData()->set(QStringLiteral("SyntheticPlugin"), QStringLiteral("synthetic value"));
+    openEditor(QStringLiteral("Demo Bank"));
+    auto editorItem = item("modernQuickEditor");
+    auto editor = bridge()->editor();
+    QVERIFY(!editor->uuid().isEmpty());
+    QVERIFY(!editor->created().isEmpty());
+    bool listed = false;
+    for (const auto& data : editor->customData()) {
+        listed |= data.toMap().value("key").toString() == QStringLiteral("SyntheticPlugin");
+    }
+    QVERIFY(listed);
+
+    editorItem->setProperty("fgColor", QStringLiteral("#aa3300"));
+    editorItem->setProperty("bgColor", QStringLiteral("#ffeecc"));
+    MessageBox::setNextAnswer(MessageBox::Delete);
+    editor->removeCustomData(QStringLiteral("SyntheticPlugin"));
+    // Removal is pending until save
+    QVERIFY(entry->customData()->contains(QStringLiteral("SyntheticPlugin")));
+    QVERIFY(saveEditor());
+    QCOMPARE(entry->foregroundColor(), QStringLiteral("#aa3300"));
+    QCOMPARE(entry->backgroundColor(), QStringLiteral("#ffeecc"));
+    QVERIFY(!entry->customData()->contains(QStringLiteral("SyntheticPlugin")));
+
+    // Clearing a color stores none
+    openEditor(QStringLiteral("Demo Bank"));
+    QCOMPARE(item("modernQuickEditor")->property("fgColor").toString(), QStringLiteral("#aa3300"));
+    item("modernQuickEditor")->setProperty("fgColor", QString());
+    QVERIFY(saveEditor());
+    QVERIFY(entry->foregroundColor().isEmpty());
+}
+
+void TestGuiModernQuick::testEditorPasskey()
+{
+    // Synthetic passkey attributes (not a real credential)
+    selectEntry(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    const auto privateKey = QStringLiteral("-----BEGIN PRIVATE KEY-----\nU1lOVEhFVElD\n-----END PRIVATE KEY-----");
+    entry->attributes()->set(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY, QStringLiteral("example.com"));
+    entry->attributes()->set(EntryAttributes::KPEX_PASSKEY_USERNAME, QStringLiteral("demo"));
+    entry->attributes()->set(EntryAttributes::KPEX_PASSKEY_CREDENTIAL_ID, QStringLiteral("c3ludGhldGlj"));
+    entry->attributes()->set(EntryAttributes::KPEX_PASSKEY_PRIVATE_KEY_PEM, privateKey, true);
+    QVERIFY(entry->hasPasskey());
+
+    openEditor(QStringLiteral("Demo Bank"));
+    auto editor = bridge()->editor();
+    QVERIFY(editor->hasPasskey());
+    QCOMPARE(editor->passkeyRelyingParty(), QStringLiteral("example.com"));
+    QCOMPARE(editor->passkeyUsername(), QStringLiteral("demo"));
+    QTRY_VERIFY(item("modernQuickEditorPasskey")->isVisible());
+    for (const auto& value : qmlStringValues()) {
+        QVERIFY2(!value.contains(QStringLiteral("U1lOVEhFVElD")), "passkey private key reachable from QML");
+    }
+    // Saving other changes keeps the passkey
+    editorInput("modernQuickEditorUsername")->setProperty("text", QStringLiteral("someone"));
+    QVERIFY(saveEditor());
+    QVERIFY(entry->hasPasskey());
+    QCOMPARE(entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_PRIVATE_KEY_PEM), privateKey);
+
+    // Removal is confirmed and applied on save
+    openEditor(QStringLiteral("Demo Bank"));
+    MessageBox::setNextAnswer(MessageBox::Remove);
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickEditorPasskeyRemove"), "clicked"));
+    QVERIFY(!bridge()->editor()->hasPasskey());
+    QVERIFY(entry->hasPasskey());
+    QVERIFY(saveEditor());
+    QVERIFY(!entry->hasPasskey());
+}
+
 void TestGuiModernQuick::testGroupEditorEdit()
 {
     auto group = m_dbWidget->database()->rootGroup()->children().first();
@@ -879,6 +1082,27 @@ void TestGuiModernQuick::testGroupEditorEdit()
     bridge()->groupEditor()->cancel();
     QTRY_VERIFY(!bridge()->groupEditor());
     QCOMPARE(group->name(), QStringLiteral("Renamed Group"));
+}
+
+void TestGuiModernQuick::testGroupEditorPropertiesAndPluginData()
+{
+    auto group = m_dbWidget->database()->rootGroup()->children().first();
+    group->customData()->set(QStringLiteral("SyntheticPlugin"), QStringLiteral("synthetic value"));
+    openGroupEditor(group);
+    auto editor = bridge()->groupEditor();
+    QCOMPARE(editor->uuid(), Tools::uuidToHex(group->uuid()));
+    QVERIFY(!editor->created().isEmpty());
+    QTRY_VERIFY(item("modernQuickGroupEditorPluginData"));
+    // KeeShare is not part of this build: no link to the standard editor
+    QCOMPARE(item("modernQuickGroupEditorMore")->isVisible(), editor->keeShareAvailable());
+
+    MessageBox::setNextAnswer(MessageBox::Delete);
+    editor->removeCustomData(QStringLiteral("SyntheticPlugin"));
+    QVERIFY(group->customData()->contains(QStringLiteral("SyntheticPlugin")));
+    QVariant saved;
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickGroupEditor"), "save", Q_RETURN_ARG(QVariant, saved)));
+    QVERIFY(saved.toBool());
+    QVERIFY(!group->customData()->contains(QStringLiteral("SyntheticPlugin")));
 }
 
 void TestGuiModernQuick::testGroupEditorCreate()
@@ -1280,13 +1504,42 @@ void TestGuiModernQuick::testScreenshots()
         QTest::qWait(400);
         QVERIFY(
             m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-editor-%1.png").arg(theme))));
-        for (const auto& name : {"modernQuickEditorAttachments", "modernQuickEditorHistory"}) {
-            item(name)->setProperty("expanded", true);
-        }
-        auto flick = item("modernQuickEditor")->findChild<QQuickItem*>(QString(), Qt::FindDirectChildrenOnly);
-        Q_UNUSED(flick)
         QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
         QTRY_VERIFY(!bridge()->editor());
+
+        // Advanced sections (SSH agent shown with a synthetic generated key; no real agent is contacted)
+        config()->set(Config::SSHAgent_Enabled, true);
+        config()->set(Config::SSHAgent_AuthSockOverride, QDir::temp().filePath("kpxc-test-no-agent.sock"));
+        openEditor(QStringLiteral("Git Hosting"));
+        bridge()->editor()->generateSshKey(QStringLiteral("Ed25519"), 256, QStringLiteral("demo@example"));
+        item("modernQuickEditorSshType")->setProperty("value", QStringLiteral("attachment"));
+        QMetaObject::invokeMethod(item("modernQuickEditor"), "startTotpEdit");
+        item("modernQuickEditorTotpType")->setProperty("value", QStringLiteral("custom"));
+        item("modernQuickEditorSshUseLifetime")->setProperty("checked", true);
+        for (const auto& name : {"modernQuickEditorTotp", "modernQuickEditorSsh", "modernQuickEditorAdvanced"}) {
+            item(name)->setProperty("expanded", true);
+        }
+        QTest::qWait(300);
+        auto attachmentBox = item("modernQuickEditorSshAttachment");
+        int index = -1;
+        QMetaObject::invokeMethod(attachmentBox, "find", Q_RETURN_ARG(int, index), Q_ARG(QString, "id_ed25519"));
+        attachmentBox->setProperty("currentIndex", index);
+        QMetaObject::invokeMethod(item("modernQuickEditor"), "refreshSshKey", Q_ARG(QVariant, false));
+        auto flick = item("modernQuickEditorFlick");
+        const auto sshTop = item("modernQuickEditorTotp")->y();
+        flick->setProperty("contentY", sshTop - 20);
+        QTest::qWait(400);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("quick-editor-advanced-%1.png").arg(theme))));
+        flick->setProperty("contentY", item("modernQuickEditorSsh")->y() + 380);
+        QTest::qWait(300);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("quick-editor-advanced2-%1.png").arg(theme))));
+        MessageBox::setNextAnswer(MessageBox::Discard);
+        QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
+        QTRY_VERIFY(!bridge()->editor());
+        config()->set(Config::SSHAgent_Enabled, false);
+        config()->set(Config::SSHAgent_AuthSockOverride, QString());
 
         openGroupEditor(m_dbWidget->database()->rootGroup()->children().first());
         item("modernQuickGroupEditorIconSection")->setProperty("expanded", true);

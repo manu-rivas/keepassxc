@@ -394,11 +394,65 @@ Rectangle {
                 }
             }
 
+            // ---- Properties and plugin data
+            Section {
+                objectName: "modernQuickGroupEditorProperties"
+                visible: !view.editor.creating
+                pal: view.pal
+                iconName: "sliders"
+                title: qsTr("Properties")
+                summary: view.editor.customData.length > 0 ? qsTr("%n plugin value(s)", "", view.editor.customData.length) : ""
+                Repeater {
+                    model: [{ label: qsTr("UUID"), value: view.editor.uuid, mono: true },
+                            { label: qsTr("Created"), value: view.editor.created, mono: false },
+                            { label: qsTr("Modified"), value: view.editor.lastModified, mono: false }]
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Text { Layout.preferredWidth: 96; text: modelData.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
+                        TextEdit {
+                            Layout.fillWidth: true
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.WrapAnywhere
+                            text: modelData.value
+                            font: modelData.mono ? theme.monoFont : theme.bodyFont
+                            color: view.pal.cardText
+                            Accessible.name: modelData.label
+                        }
+                    }
+                }
+                Caption { visible: view.editor.customData.length > 0; text: qsTr("Plugin data"); topPadding: 6 }
+                Repeater {
+                    model: view.editor.customData
+                    delegate: RowLayout {
+                        objectName: "modernQuickGroupEditorPluginData"
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Column {
+                            Layout.fillWidth: true
+                            Text { width: parent.width; text: modelData.key; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideMiddle }
+                            Text { width: parent.width; text: modelData.value; font: theme.captionFont; color: view.pal.cardTextSecondary; elide: Text.ElideRight }
+                        }
+                        IconButton {
+                            iconName: "trash"
+                            iconSize: 15
+                            text: qsTr("Delete %1").arg(modelData.key)
+                            pal: view.pal
+                            onClicked: view.editor.removeCustomData(modelData.key)
+                        }
+                    }
+                }
+            }
+
+            // KeeShare stays on the standard editor page (only in builds with KeeShare)
             AbstractButton {
                 id: moreButton
                 objectName: "modernQuickGroupEditorMore"
+                visible: view.editor.keeShareAvailable
                 hoverEnabled: true
-                text: qsTr("KeeShare and properties…")
+                text: qsTr("KeeShare…")
                 Accessible.name: text
                 onClicked: view.editor.moreOptions(view.form())
                 background: Item {}

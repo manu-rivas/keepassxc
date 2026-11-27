@@ -60,6 +60,13 @@ namespace ModernUI
         Q_PROPERTY(int entryCount READ entryCount CONSTANT)
         Q_PROPERTY(int groupCount READ groupCount CONSTANT)
         Q_PROPERTY(QVariantList browserOptions READ browserOptions CONSTANT)
+        // Properties and plugin data ([{key, value}], without the keys marked for removal)
+        Q_PROPERTY(QString uuid READ uuid CONSTANT)
+        Q_PROPERTY(QString created READ created CONSTANT)
+        Q_PROPERTY(QString lastModified READ lastModified CONSTANT)
+        Q_PROPERTY(QVariantList customData READ customData NOTIFY customDataChanged)
+        // KeeShare is only available in builds with KPXC_FEATURE_KEESHARE (standard editor page)
+        Q_PROPERTY(bool keeShareAvailable READ keeShareAvailable CONSTANT)
         Q_PROPERTY(bool modified READ modified WRITE setModified NOTIFY modifiedChanged)
         Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
@@ -94,6 +101,14 @@ namespace ModernUI
         bool modified() const;
         void setModified(bool modified);
         QString error() const;
+        QString uuid() const;
+        QString created() const;
+        QString lastModified() const;
+        QVariantList customData() const;
+        bool keeShareAvailable() const;
+
+        // Marks plugin data for removal after confirmation (applied on save)
+        Q_INVOKABLE void removeCustomData(const QString& key);
 
         /**
          * form: name, notes, expires, expiry ("yyyy-MM-dd"), searching, autoType (0 inherit, 1 enable,
@@ -102,7 +117,7 @@ namespace ModernUI
          */
         Q_INVOKABLE bool save(const QVariantMap& form);
         Q_INVOKABLE void cancel();
-        // Saves when needed, then opens the standard editor for KeeShare and the other advanced pages
+        // Saves when needed, then opens the standard editor on its KeeShare page
         Q_INVOKABLE void moreOptions(const QVariantMap& form);
 
     signals:
@@ -110,6 +125,7 @@ namespace ModernUI
         void moreOptionsRequested(Group* group);
         void modifiedChanged();
         void errorChanged();
+        void customDataChanged();
 
     private:
         Group* sourceParent() const;
@@ -121,6 +137,7 @@ namespace ModernUI
         bool m_create;
         bool m_discardOnCancel;
         bool m_modified = false;
+        QStringList m_removedCustomData;
         QString m_error;
         QuickIconLibrary* m_icons;
     };

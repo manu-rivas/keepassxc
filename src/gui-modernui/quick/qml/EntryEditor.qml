@@ -19,6 +19,15 @@ Rectangle {
     property int quality: -1
     property int iconNumber: 0
     property string iconUuid: ""
+    property string fgColor: ""
+    property string bgColor: ""
+    // One-time password editing state
+    property bool totpEditing: false
+    property bool totpChanged: false
+    property bool totpRemoved: false
+    property bool totpRevealed: false
+    // Public SSH key information {fingerprint, comment, publicKey, encrypted}
+    property var sshInfo: ({})
     color: pal.background
 
     function markEdited() { editor.modified = true }
@@ -47,8 +56,54 @@ Rectangle {
             sequence: sequenceInput.text,
             associations: associationList(),
             browser: browserValues(),
-            excludeFromReports: excludeToggle.checked
+            excludeFromReports: excludeToggle.checked,
+            foregroundColor: fgColor,
+            backgroundColor: bgColor,
+            totp: { changed: totpChanged, input: totpSecret, type: totpType.value, digits: totpDigits.value,
+                    step: totpStep.value, algorithm: parseInt(totpAlgorithm.value) },
+            ssh: sshForm()
         }
+    }
+    function sshForm() {
+        return {
+            addAtOpen: sshAddAtOpen.checked, removeAtClose: sshRemoveAtClose.checked, confirm: sshConfirm.checked,
+            useLifetime: sshUseLifetime.checked, lifetime: sshLifetime.value, type: sshType.value,
+            attachment: sshAttachment.currentText, file: sshFile.text
+        }
+    }
+    function loadSsh() {
+        const ssh = editor.sshSettings
+        sshAddAtOpen.checked = ssh.addAtOpen === true
+        sshRemoveAtClose.checked = ssh.removeAtClose === true
+        sshConfirm.checked = ssh.confirm === true
+        sshUseLifetime.checked = ssh.useLifetime === true
+        sshLifetime.value = ssh.lifetime !== undefined ? ssh.lifetime : 600
+        sshType.value = ssh.type === "attachment" ? "attachment" : "file"
+        sshFile.text = ssh.file || ""
+        Qt.callLater(() => sshAttachment.currentIndex = Math.max(0, sshAttachment.find(ssh.attachment || "")))
+        if (sshSection.expanded)
+            Qt.callLater(() => refreshSshKey(false))
+    }
+    function sshEdited() {
+        markEdited()
+        if (sshSection.expanded)
+            Qt.callLater(() => refreshSshKey(false))
+    }
+    function refreshSshKey(decrypt) {
+        sshInfo = editor.sshKeyInfo(sshForm(), usernameRow.input.text, passwordRow.input, decrypt)
+    }
+    function loadTotp() {
+        totpType.value = editor.totpType
+        totpDigits.value = editor.totpDigits
+        totpStep.value = editor.totpStep
+        totpAlgorithm.value = String(editor.totpAlgorithm)
+    }
+    function startTotpEdit() {
+        totpEditing = true
+        if (editor.hasTotp && !totpRemoved)
+            editor.fillTotpSecret(totpSecret)
+        totpRemoved = false
+        totpSecret.forceActiveFocus()
     }
     function associationList() {
         const list = []
@@ -103,6 +158,10 @@ Rectangle {
         for (let j = 0; j < associations.length; ++j)
             assocModel.append({ window: associations[j].window, sequence: associations[j].sequence })
         excludeToggle.checked = editor.excludeFromReports
+        fgColor = editor.foregroundColor
+        bgColor = editor.backgroundColor
+        loadTotp()
+        loadSsh()
         updateQuality()
         titleInput.forceActiveFocus()
     }
@@ -121,10 +180,188 @@ Rectangle {
     Connections {
         target: view.editor
         function onPasswordGenerated() { view.updateQuality() }
+        function onSshSettingsChanged() { view.loadSsh() }
     }
 
     ListModel { id: fieldModel }
     ListModel { id: assocModel }
+
+    component SwitchRow: RowLayout {
+        id: switchRow
+        property alias text: switchLabel.text
+        property alias checked: switchToggle.checked
+        signal toggled()
+        Layout.fillWidth: true
+        Text { id: switchLabel; Layout.fillWidth: true; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
+        Toggle {
+            id: switchToggle
+            text: switchLabel.text
+            pal: view.pal
+            onToggled: { view.markEdited(); switchRow.toggled() }
+        }
+    }
+
+    component BoxInput: Rectangle {
+        implicitHeight: 34
+        radius: theme.radiusMd
+        color: view.pal.background
+        border.width: 1
+        border.color: view.pal.border
+    }
+
+    component InfoRow: RowLayout {
+        property string label
+        property string value
+        property bool mono: false
+        Layout.fillWidth: true
+        spacing: 12
+        Text { Layout.preferredWidth: 96; Layout.alignment: Qt.AlignTop; text: parent.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
+        TextEdit {
+            Layout.fillWidth: true
+            readOnly: true
+            selectByMouse: true
+            wrapMode: TextEdit.WrapAnywhere
+            text: parent.value
+            font: parent.mono ? theme.monoFont : theme.bodyFont
+            color: view.pal.cardText
+            Accessible.name: parent.label
+        }
+    }
+
+    // Numeric input in the style of the other editor inputs (from..to; value is an int)
+    component NumberBox: Rectangle {
+        id: numberBox
+        property string label
+        property int from: 0
+        property int to: 100
+        property int value: 0
+        signal edited()
+        implicitWidth: 120
+        implicitHeight: 34
+        radius: theme.radiusMd
+        color: view.pal.background
+        border.width: 1
+        border.color: numberInput.activeFocus ? view.pal.accent : view.pal.border
+        onValueChanged: if (!numberInput.activeFocus) numberInput.text = String(value)
+        Component.onCompleted: numberInput.text = String(value)
+        PlainInput {
+            id: numberInput
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            pal: view.pal
+            font: theme.monoFont
+            validator: IntValidator { bottom: numberBox.from; top: numberBox.to }
+            Accessible.name: numberBox.label
+            onTextEdited: {
+                const v = parseInt(text)
+                if (!isNaN(v)) {
+                    numberBox.value = Math.max(numberBox.from, Math.min(numberBox.to, v))
+                    view.markEdited()
+                    numberBox.edited()
+                }
+            }
+            onEditingFinished: text = String(numberBox.value)
+        }
+    }
+
+    // Drop-down in the style of the other editor inputs
+    component Dropdown: ComboBox {
+        id: dropdown
+        implicitHeight: 34
+        font: theme.bodyFont
+        background: Rectangle {
+            radius: theme.radiusMd
+            color: dropdown.hovered ? view.pal.surfaceHover : view.pal.background
+            border.width: 1
+            border.color: dropdown.activeFocus ? view.pal.accent : view.pal.border
+        }
+        contentItem: Text {
+            leftPadding: 10
+            rightPadding: 28
+            verticalAlignment: Text.AlignVCenter
+            text: dropdown.displayText.length > 0 ? dropdown.displayText : qsTr("None")
+            font: dropdown.font
+            color: dropdown.displayText.length > 0 ? view.pal.cardText : view.pal.textTertiary
+            elide: Text.ElideMiddle
+        }
+        indicator: ModernIcon {
+            x: dropdown.width - width - 10
+            anchors.verticalCenter: parent.verticalCenter
+            name: "sort"
+            size: 14
+            color: view.pal.textSecondary
+        }
+        delegate: ItemDelegate {
+            id: option
+            required property var modelData
+            required property int index
+            width: ListView.view ? ListView.view.width : dropdown.width
+            height: 30
+            highlighted: dropdown.highlightedIndex === index
+            contentItem: Text {
+                text: option.modelData.length > 0 ? option.modelData : qsTr("None")
+                font: theme.bodyFont
+                color: option.modelData.length > 0 ? view.pal.cardText : view.pal.textTertiary
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideMiddle
+            }
+            background: Rectangle {
+                radius: theme.radiusSm
+                color: option.highlighted ? view.pal.surfaceHover : "transparent"
+            }
+        }
+        popup: Popup {
+            y: dropdown.height + 4
+            width: dropdown.width
+            padding: 4
+            implicitHeight: Math.min(contentItem.implicitHeight + 8, 240)
+            contentItem: ListView {
+                clip: true
+                implicitHeight: contentHeight
+                model: dropdown.popup.visible ? dropdown.delegateModel : null
+                currentIndex: dropdown.highlightedIndex
+            }
+            background: Rectangle {
+                radius: theme.radiusMd
+                color: view.pal.surface
+                border.width: 1
+                border.color: view.pal.border
+            }
+        }
+    }
+
+    component ColorRow: RowLayout {
+        id: colorRow
+        property string label
+        property string color
+        signal picked(string color)
+        Layout.fillWidth: true
+        Text { Layout.fillWidth: true; text: colorRow.label; font: theme.bodyFont; color: view.pal.cardText }
+        Rectangle {
+            width: 22
+            height: 22
+            radius: 11
+            color: colorRow.color.length > 0 ? colorRow.color : "transparent"
+            border.width: 1
+            border.color: view.pal.border
+            Text { anchors.centerIn: parent; visible: colorRow.color.length === 0; text: "–"; font: theme.captionFont; color: view.pal.cardTextSecondary }
+        }
+        TextButton {
+            text: qsTr("Choose…")
+            pal: view.pal
+            onClicked: {
+                const c = view.editor.pickColor(colorRow.color)
+                if (c !== colorRow.color) colorRow.picked(c)
+            }
+        }
+        RowAction {
+            visible: colorRow.color.length > 0
+            iconName: "trash"
+            text: qsTr("Clear %1").arg(colorRow.label)
+            onClicked: { colorRow.picked(""); view.markEdited() }
+        }
+    }
 
     component RowAction: IconButton {
         pal: view.pal
@@ -195,6 +432,7 @@ Rectangle {
 
     Flickable {
         id: flick
+        objectName: "modernQuickEditorFlick"
         anchors.top: topBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -971,39 +1209,420 @@ Rectangle {
                 }
             }
 
-            // ---- Advanced
+            // ---- One-time password (TotpSetupDialog rules; the secret is filled on demand and read in C++)
+            Section {
+                id: totpSection
+                objectName: "modernQuickEditorTotp"
+                pal: view.pal
+                iconName: "clock"
+                title: qsTr("One-time password")
+                summary: view.totpRemoved ? qsTr("Removed when you save")
+                         : view.totpEditing ? (view.editor.hasTotp ? qsTr("Editing") : qsTr("New"))
+                         : view.editor.hasTotp ? qsTr("Configured") : qsTr("Not set up")
+                Text {
+                    Layout.fillWidth: true
+                    visible: view.editor.totpWarning.length > 0 && !view.totpRemoved
+                    wrapMode: Text.WordWrap
+                    text: view.editor.totpWarning
+                    font: theme.captionFont
+                    color: view.pal.warning
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !view.totpEditing
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: view.totpRemoved ? qsTr("The one-time password will be removed when you save.")
+                              : view.editor.hasTotp ? qsTr("Codes are generated from a secret stored in this entry.")
+                              : qsTr("Add the secret shown by the website (often as a QR code with a text alternative).")
+                        font: theme.bodyFont
+                        color: view.pal.cardTextSecondary
+                    }
+                    TextButton {
+                        objectName: "modernQuickEditorTotpEdit"
+                        text: view.editor.hasTotp && !view.totpRemoved ? qsTr("Edit") : qsTr("Set up")
+                        iconName: view.editor.hasTotp && !view.totpRemoved ? "pencil" : "plus"
+                        pal: view.pal
+                        onClicked: view.startTotpEdit()
+                    }
+                    TextButton {
+                        objectName: "modernQuickEditorTotpRemove"
+                        visible: view.editor.hasTotp && !view.totpRemoved
+                        text: qsTr("Remove")
+                        iconName: "trash"
+                        pal: view.pal
+                        onClicked: {
+                            if (view.editor.confirmRemoveTotp()) {
+                                totpSecret.text = ""
+                                view.totpRemoved = true
+                                view.totpChanged = true
+                            }
+                        }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: view.totpEditing
+                    spacing: 8
+                    Text { text: qsTr("Secret key (Base32)"); font: theme.captionFont; color: view.pal.cardTextSecondary }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        BoxInput {
+                            Layout.fillWidth: true
+                            PlainInput {
+                                id: totpSecret
+                                objectName: "modernQuickEditorTotpSecret"
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                pal: view.pal
+                                secret: true
+                                revealed: view.totpRevealed
+                                placeholderText: "JBSWY3DPEHPK3PXP"
+                                Accessible.name: qsTr("One-time password secret key")
+                                onTextEdited: { view.totpChanged = true; view.totpRemoved = false; view.markEdited() }
+                            }
+                        }
+                        IconButton {
+                            iconName: view.totpRevealed ? "eye-off" : "eye"
+                            text: view.totpRevealed ? qsTr("Hide secret") : qsTr("Show secret")
+                            pal: view.pal
+                            onClicked: view.totpRevealed = !view.totpRevealed
+                        }
+                    }
+                    Segmented {
+                        id: totpType
+                        objectName: "modernQuickEditorTotpType"
+                        pal: view.pal
+                        options: [{ value: "default", label: qsTr("Default (6 digits, 30 s)") },
+                                  { value: "steam", label: qsTr("Steam") },
+                                  { value: "custom", label: qsTr("Custom") }]
+                        onActivated: (v) => { value = v; view.totpChanged = true; view.markEdited() }
+                    }
+                    GridLayout {
+                        visible: totpType.value === "custom"
+                        columns: 2
+                        columnSpacing: 12
+                        rowSpacing: 8
+                        Text { text: qsTr("Algorithm"); font: theme.bodyFont; color: view.pal.cardText }
+                        Segmented {
+                            id: totpAlgorithm
+                            objectName: "modernQuickEditorTotpAlgorithm"
+                            pal: view.pal
+                            options: view.editor.totpAlgorithms
+                            onActivated: (v) => { value = v; view.totpChanged = true; view.markEdited() }
+                        }
+                        Text { text: qsTr("Time step (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
+                        NumberBox { id: totpStep; objectName: "modernQuickEditorTotpStep"; from: 1; to: 86400; label: qsTr("Time step"); onEdited: view.totpChanged = true }
+                        Text { text: qsTr("Code size (digits)"); font: theme.bodyFont; color: view.pal.cardText }
+                        NumberBox { id: totpDigits; objectName: "modernQuickEditorTotpDigits"; from: 6; to: 10; label: qsTr("Code size"); onEdited: view.totpChanged = true }
+                    }
+                }
+            }
+
+            // ---- Passkey (metadata only; the private key never leaves the entry)
+            Section {
+                objectName: "modernQuickEditorPasskey"
+                visible: view.editor.passkeysAvailable && !view.editor.creating
+                pal: view.pal
+                iconName: "key"
+                title: qsTr("Passkey")
+                summary: view.editor.hasPasskey ? view.editor.passkeyRelyingParty : qsTr("None")
+                InfoRow { visible: view.editor.hasPasskey; label: qsTr("Website"); value: view.editor.passkeyRelyingParty }
+                InfoRow { visible: view.editor.hasPasskey; label: qsTr("Username"); value: view.editor.passkeyUsername }
+                Text {
+                    Layout.fillWidth: true
+                    visible: !view.editor.hasPasskey
+                    wrapMode: Text.WordWrap
+                    text: qsTr("This entry has no passkey. You can import one exported from another password manager.")
+                    font: theme.bodyFont
+                    color: view.pal.cardTextSecondary
+                }
+                Row {
+                    spacing: 6
+                    TextButton {
+                        objectName: "modernQuickEditorPasskeyImport"
+                        text: qsTr("Import passkey…")
+                        iconName: "plus"
+                        pal: view.pal
+                        onClicked: view.editor.importPasskey(view.form())
+                    }
+                    TextButton {
+                        objectName: "modernQuickEditorPasskeyRemove"
+                        visible: view.editor.hasPasskey
+                        text: qsTr("Remove passkey")
+                        iconName: "trash"
+                        pal: view.pal
+                        onClicked: view.editor.removePasskey()
+                    }
+                }
+            }
+
+            // ---- SSH agent (KeeAgentSettings; the private key is only read in C++)
+            Section {
+                id: sshSection
+                objectName: "modernQuickEditorSsh"
+                visible: view.editor.sshAvailable
+                pal: view.pal
+                iconName: "layers"
+                title: qsTr("SSH Agent")
+                summary: sshType.value === "attachment" ? (sshAttachment.currentText.length > 0 ? sshAttachment.currentText : qsTr("No key"))
+                         : (sshFile.text.length > 0 ? sshFile.text.split("/").pop() : qsTr("No key"))
+                onExpandedChanged: if (expanded) view.refreshSshKey(false)
+
+                Segmented {
+                    id: sshType
+                    objectName: "modernQuickEditorSshType"
+                    pal: view.pal
+                    options: [{ value: "attachment", label: qsTr("Attachment") }, { value: "file", label: qsTr("External file") }]
+                    onActivated: (v) => { value = v; view.sshEdited() }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: sshType.value === "attachment"
+                    Dropdown {
+                        id: sshAttachment
+                        objectName: "modernQuickEditorSshAttachment"
+                        Layout.fillWidth: true
+                        model: [""].concat(view.editor.attachments.map(a => a.name).filter(n => n !== "KeeAgent.settings"))
+                        Accessible.name: qsTr("Private key attachment")
+                        onActivated: view.sshEdited()
+                    }
+                    TextButton {
+                        objectName: "modernQuickEditorSshGenerate"
+                        text: qsTr("Generate…")
+                        iconName: "dice"
+                        pal: view.pal
+                        onClicked: sshGenerator.visible = !sshGenerator.visible
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: sshType.value === "file"
+                    BoxInput {
+                        Layout.fillWidth: true
+                        PlainInput {
+                            id: sshFile
+                            objectName: "modernQuickEditorSshFile"
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            pal: view.pal
+                            placeholderText: qsTr("Path to the private key")
+                            Accessible.name: qsTr("Private key file")
+                            onTextEdited: view.sshEdited()
+                        }
+                    }
+                    TextButton {
+                        text: qsTr("Browse…")
+                        iconName: "folder-open"
+                        pal: view.pal
+                        onClicked: {
+                            const file = view.editor.browsePrivateKey()
+                            if (file.length > 0) {
+                                sshFile.text = file
+                                view.sshEdited()
+                            }
+                        }
+                    }
+                }
+                // Inline key generator (OpenSSHKeyGen; the key is stored as a new attachment)
+                Rectangle {
+                    id: sshGenerator
+                    objectName: "modernQuickEditorSshGenerator"
+                    property string keyType: "Ed25519"
+                    property string bits: "256"
+                    visible: false
+                    Layout.fillWidth: true
+                    radius: theme.radiusMd
+                    color: view.pal.background
+                    border.width: 1
+                    border.color: view.pal.border
+                    implicitHeight: generatorColumn.implicitHeight + 24
+                    ColumnLayout {
+                        id: generatorColumn
+                        x: 12
+                        y: 12
+                        width: parent.width - 24
+                        spacing: 8
+                        Text { text: qsTr("New SSH key"); font: theme.bodyStrongFont; color: view.pal.cardText }
+                        Segmented {
+                            pal: view.pal
+                            value: sshGenerator.keyType
+                            options: [{ value: "Ed25519", label: "Ed25519" }, { value: "ECDSA", label: "ECDSA" }, { value: "RSA", label: "RSA" }]
+                            onActivated: (v) => {
+                                sshGenerator.keyType = v
+                                sshGenerator.bits = v === "RSA" ? "3072" : "256"
+                            }
+                        }
+                        Segmented {
+                            visible: sshGenerator.keyType !== "Ed25519"
+                            pal: view.pal
+                            value: sshGenerator.bits
+                            options: sshGenerator.keyType === "RSA"
+                                     ? [{ value: "2048", label: "2048" }, { value: "3072", label: "3072" }, { value: "4096", label: "4096" }]
+                                     : [{ value: "256", label: "256" }, { value: "384", label: "384" }, { value: "521", label: "521" }]
+                            onActivated: (v) => sshGenerator.bits = v
+                        }
+                        BoxInput {
+                            Layout.fillWidth: true
+                            PlainInput {
+                                id: sshComment
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                pal: view.pal
+                                text: view.editor.sshDefaultComment
+                                placeholderText: qsTr("Comment")
+                                Accessible.name: qsTr("Key comment")
+                            }
+                        }
+                        Row {
+                            spacing: 6
+                            TextButton {
+                                objectName: "modernQuickEditorSshCreate"
+                                text: qsTr("Generate key")
+                                primary: true
+                                pal: view.pal
+                                onClicked: {
+                                    const name = view.editor.generateSshKey(sshGenerator.keyType, parseInt(sshGenerator.bits), sshComment.text)
+                                    if (name.length > 0) {
+                                        sshGenerator.visible = false
+                                        sshType.value = "attachment"
+                                        Qt.callLater(() => {
+                                            sshAttachment.currentIndex = sshAttachment.find(name)
+                                            view.sshEdited()
+                                        })
+                                    }
+                                }
+                            }
+                            TextButton { text: qsTr("Cancel"); pal: view.pal; onClicked: sshGenerator.visible = false }
+                        }
+                    }
+                }
+                // Public key information
+                InfoRow { label: qsTr("Fingerprint"); value: view.sshInfo.fingerprint || qsTr("n/a"); mono: true }
+                InfoRow { label: qsTr("Comment"); value: view.sshInfo.comment || qsTr("n/a") }
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: (view.sshInfo.publicKey || "").length > 0
+                    radius: theme.radiusMd
+                    color: view.pal.background
+                    border.width: 1
+                    border.color: view.pal.border
+                    implicitHeight: publicKeyText.implicitHeight + 16
+                    TextEdit {
+                        id: publicKeyText
+                        objectName: "modernQuickEditorSshPublicKey"
+                        x: 10
+                        y: 8
+                        width: parent.width - 52
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.WrapAnywhere
+                        text: view.sshInfo.publicKey || ""
+                        font: theme.monoFont
+                        color: view.pal.cardText
+                        Accessible.name: qsTr("Public key")
+                    }
+                    RowAction {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 4
+                        iconName: "copy"
+                        text: qsTr("Copy public key")
+                        onClicked: view.editor.copyPublicKey(publicKeyText.text)
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    TextButton {
+                        visible: view.sshInfo.encrypted === true
+                        text: qsTr("Decrypt")
+                        iconName: "lock"
+                        pal: view.pal
+                        onClicked: view.refreshSshKey(true)
+                    }
+                    TextButton {
+                        objectName: "modernQuickEditorSshAdd"
+                        visible: view.editor.sshAgentRunning
+                        text: qsTr("Add to agent")
+                        pal: view.pal
+                        onClicked: view.editor.addKeyToAgent(view.sshForm(), usernameRow.input.text, passwordRow.input)
+                    }
+                    TextButton {
+                        visible: view.editor.sshAgentRunning
+                        text: qsTr("Remove from agent")
+                        pal: view.pal
+                        onClicked: view.editor.removeKeyFromAgent(view.sshForm(), usernameRow.input.text, passwordRow.input)
+                    }
+                    TextButton {
+                        visible: view.editor.sshAgentRunning
+                        text: qsTr("Clear agent")
+                        pal: view.pal
+                        onClicked: view.editor.clearAgent()
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: !view.editor.sshAgentRunning
+                    wrapMode: Text.WordWrap
+                    text: qsTr("The SSH agent is not running.")
+                    font: theme.captionFont
+                    color: view.pal.cardTextSecondary
+                }
+                SwitchRow { id: sshAddAtOpen; objectName: "modernQuickEditorSshAddAtOpen"; text: qsTr("Add key to agent when database is opened/unlocked"); onToggled: view.sshEdited() }
+                SwitchRow { id: sshRemoveAtClose; objectName: "modernQuickEditorSshRemoveAtClose"; text: qsTr("Remove key from agent when database is closed/locked"); onToggled: view.sshEdited() }
+                SwitchRow { id: sshConfirm; objectName: "modernQuickEditorSshConfirm"; text: qsTr("Require user confirmation when this key is used"); onToggled: view.sshEdited() }
+                SwitchRow { id: sshUseLifetime; objectName: "modernQuickEditorSshUseLifetime"; text: qsTr("Remove key from agent after a while"); onToggled: view.sshEdited() }
+                RowLayout {
+                    visible: sshUseLifetime.checked
+                    Text { text: qsTr("Lifetime (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
+                    NumberBox { id: sshLifetime; objectName: "modernQuickEditorSshLifetime"; from: 0; to: 999999999; label: qsTr("Key lifetime"); onEdited: view.sshEdited() }
+                }
+            }
+
+            // ---- Advanced: reports, colors, properties and plugin data
             Section {
                 objectName: "modernQuickEditorAdvanced"
                 pal: view.pal
                 iconName: "shield"
                 title: qsTr("Advanced")
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { Layout.fillWidth: true; text: qsTr("Exclude from database reports"); font: theme.bodyFont; color: view.pal.cardText }
-                    Toggle { id: excludeToggle; objectName: "modernQuickEditorExcludeReports"; text: qsTr("Exclude from database reports"); pal: view.pal; onToggled: view.markEdited() }
-                }
+                SwitchRow { id: excludeToggle; objectName: "modernQuickEditorExcludeReports"; text: qsTr("Exclude from database reports") }
+                ColorRow { objectName: "modernQuickEditorForeground"; label: qsTr("Text color"); color: view.fgColor; onPicked: (c) => view.fgColor = c }
+                ColorRow { objectName: "modernQuickEditorBackground"; label: qsTr("Background color"); color: view.bgColor; onPicked: (c) => view.bgColor = c }
                 Text {
-                    Layout.fillWidth: true
-                    visible: view.editor.hasTotp
-                    text: qsTr("A one-time password is configured. Set it up from the entry menu (TOTP).")
+                    visible: !view.editor.creating
+                    text: qsTr("Properties")
                     font: theme.captionFont
                     color: view.pal.cardTextSecondary
-                    wrapMode: Text.WordWrap
+                    topPadding: 6
                 }
-                AbstractButton {
-                    id: moreButton
-                    objectName: "modernQuickEditorMore"
-                    Layout.bottomMargin: 4
-                    hoverEnabled: true
-                    text: qsTr("SSH agent, colors and properties…")
-                    Accessible.name: text
-                    onClicked: view.editor.moreOptions(view.form())
-                    background: Item {}
-                    contentItem: Text {
-                        text: moreButton.text
-                        font: theme.bodyFont
-                        color: view.pal.accent
-                        opacity: moreButton.hovered ? 1 : 0.85
+                InfoRow { visible: !view.editor.creating; label: qsTr("UUID"); value: view.editor.uuid; mono: true }
+                InfoRow { visible: !view.editor.creating; label: qsTr("Created"); value: view.editor.created }
+                InfoRow { visible: !view.editor.creating; label: qsTr("Modified"); value: view.editor.lastModified }
+                InfoRow { visible: !view.editor.creating; label: qsTr("Accessed"); value: view.editor.lastAccessed }
+                Text {
+                    visible: view.editor.customData.length > 0
+                    text: qsTr("Plugin data")
+                    font: theme.captionFont
+                    color: view.pal.cardTextSecondary
+                    topPadding: 6
+                }
+                Repeater {
+                    model: view.editor.customData
+                    delegate: RowLayout {
+                        objectName: "modernQuickEditorPluginData"
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Column {
+                            Layout.fillWidth: true
+                            Text { width: parent.width; text: modelData.key; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideMiddle }
+                            Text { width: parent.width; text: modelData.value; font: theme.captionFont; color: view.pal.cardTextSecondary; elide: Text.ElideRight }
+                        }
+                        RowAction { iconName: "trash"; text: qsTr("Delete %1").arg(modelData.key); onClicked: view.editor.removeCustomData(modelData.key) }
                     }
                 }
             }
