@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QItemSelectionModel>
+#include <QJSValue>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
@@ -32,9 +33,11 @@
 #include <QSplitter>
 #include <QTest>
 
+#include "browser/BrowserService.h"
 #include "config-keepassx-tests.h"
 #include "core/Config.h"
 #include "core/Entry.h"
+#include "core/EntryAttachments.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Totp.h"
@@ -43,6 +46,7 @@
 #include "gui-modernui/quick/QuickBridge.h"
 #include "gui-modernui/quick/QuickDatabaseView.h"
 #include "gui-modernui/quick/QuickEntryEditor.h"
+#include "gui-modernui/quick/QuickGroupEditor.h"
 #include "gui-modernui/quick/QuickTheme.h"
 #include "gui-modernui/quick/QuickThemeEditor.h"
 #include "gui-modernui/quick/SecretText.h"
@@ -89,6 +93,15 @@ private slots:
     void testEditorValidation();
     void testEditorSecretsOnlyInInputs();
     void testEditorClosesOnLock();
+    void testEditorIconAutoTypeAndReports();
+    void testEditorBrowserOptions();
+    void testEditorAttachments();
+    void testEditorHistoryRestoreAndDelete();
+    void testSelectionWhileEditingAsks();
+    void testGroupEditorEdit();
+    void testGroupEditorCreate();
+    void testGroupEditorCloneCancel();
+    void testGroupEditorIconToChildren();
     void testContextMenus();
     void testGroupExpansionPersisted();
     void testMoveEntryToGroup();
@@ -110,6 +123,9 @@ private:
     static QQuickItem* findItem(QQuickItem* from, const QString& objectName);
     QQuickItem* editorInput(const QString& rowName) const;
     void openEditor(const QString& title);
+    void openGroupEditor(Group* group);
+    QVariantMap editorForm() const;
+    bool saveEditor();
 
     QScopedPointer<MainWindow> m_mainWindow;
     QPointer<DatabaseTabWidget> m_tabWidget;
@@ -190,13 +206,16 @@ QQuickItem* TestGuiModernQuick::findItem(QQuickItem* from, const QString& object
     if (from->objectName() == objectName) {
         return from;
     }
-    if (auto child = from->findChild<QQuickItem*>(objectName)) {
-        return child;
-    }
-    // Delegates (Repeater, ListView) are visual children, not necessarily QObject children
+    // Visual children first: they include delegates and Loader items, and never an item that is already
+    // detached and waiting for deferred deletion (e.g. the editor of a session that just closed)
     for (auto child : from->childItems()) {
         if (auto found = findItem(child, objectName)) {
             return found;
+        }
+    }
+    for (auto child : from->findChildren<QQuickItem*>(objectName)) {
+        if (child->window()) {
+            return child;
         }
     }
     return nullptr;
@@ -656,6 +675,290 @@ void TestGuiModernQuick::testEditorClosesOnLock()
     QTRY_VERIFY(!item("modernQuickEditor"));
 }
 
+void TestGuiModernQuick::openGroupEditor(Group* group)
+{
+    m_dbWidget->groupView()->setCurrentGroup(group);
+    QApplication::processEvents();
+    // The standard "Edit group" action is redirected to the Qt Quick group editor
+    m_dbWidget->switchToGroupEdit();
+    QTRY_VERIFY(bridge()->groupEditor());
+    QTRY_VERIFY(item("modernQuickGroupEditor"));
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+}
+
+// The entry editor's form as QML builds it (input items included), for tests that adjust one value
+QVariantMap TestGuiModernQuick::editorForm() const
+{
+    QVariant form;
+    QMetaObject::invokeMethod(item("modernQuickEditor"), "form", Q_RETURN_ARG(QVariant, form));
+    return form.value<QJSValue>().toVariant().toMap();
+}
+
+bool TestGuiModernQuick::saveEditor()
+{
+    QVariant saved;
+    QMetaObject::invokeMethod(item("modernQuickEditor"), "save", Q_RETURN_ARG(QVariant, saved));
+    if (!saved.toBool() && bridge()->editor()) {
+        qWarning("save refused: %s", qPrintable(bridge()->editor()->error()));
+    }
+    return saved.toBool();
+}
+
+void TestGuiModernQuick::testEditorIconAutoTypeAndReports()
+{
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    auto editorItem = item("modernQuickEditor");
+    QVERIFY(item("modernQuickIconGrid"));
+    editorItem->setProperty("iconNumber", 12);
+    editorItem->setProperty("iconUuid", QString());
+    item("modernQuickEditorAutoTypeEnabled")->setProperty("checked", true);
+    item("modernQuickEditorCustomSequence")->setProperty("checked", true);
+    item("modernQuickEditorSequence")->setProperty("text", QStringLiteral("{USERNAME}{TAB}{PASSWORD}{ENTER}"));
+    item("modernQuickEditorExcludeReports")->setProperty("checked", true);
+
+    auto form = editorForm();
+    form.insert(QStringLiteral("associations"),
+                QVariantList{QVariantMap{{"window", "Demo Bank - Login*"}, {"sequence", ""}},
+                             QVariantMap{{"window", "  "}, {"sequence", ""}}});
+    QVERIFY(bridge()->editor()->save(form));
+    QTRY_VERIFY(!bridge()->editor());
+
+    QCOMPARE(entry->iconNumber(), 12);
+    QVERIFY(entry->autoTypeEnabled());
+    QCOMPARE(entry->defaultAutoTypeSequence(), QStringLiteral("{USERNAME}{TAB}{PASSWORD}{ENTER}"));
+    QCOMPARE(entry->autoTypeAssociations()->size(), 1); // empty rows are dropped (removeEmpty)
+    QCOMPARE(entry->autoTypeAssociations()->get(0).window, QStringLiteral("Demo Bank - Login*"));
+    QVERIFY(entry->excludeFromReports());
+
+    // The editor shows the saved values next time
+    openEditor(QStringLiteral("Demo Bank"));
+    QCOMPARE(item("modernQuickEditor")->property("iconNumber").toInt(), 12);
+    QVERIFY(item("modernQuickEditorCustomSequence")->property("checked").toBool());
+    QCOMPARE(bridge()->editor()->associations().size(), 1);
+    QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
+    QTRY_VERIFY(!bridge()->editor());
+}
+
+void TestGuiModernQuick::testEditorBrowserOptions()
+{
+    config()->set(Config::Browser_Enabled, true);
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(bridge()->editor()->browserAvailable());
+    QTRY_VERIFY(item("modernQuickEditorBrowser")->isVisible());
+    auto form = editorForm();
+    form.insert(QStringLiteral("browser"), QVariantMap{{BrowserService::OPTION_SKIP_AUTO_SUBMIT, true}});
+    QVERIFY(bridge()->editor()->save(form));
+    QCOMPARE(entry->customData()->value(BrowserService::OPTION_SKIP_AUTO_SUBMIT), TRUE_STR);
+    // An option left off and never set is not written (as in the standard editor)
+    QVERIFY(!entry->customData()->contains(BrowserService::OPTION_HIDE_ENTRY));
+    config()->set(Config::Browser_Enabled, false);
+}
+
+void TestGuiModernQuick::testEditorAttachments()
+{
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    // Synthetic attachments, added directly (the file dialog is not driven in tests)
+    entry->attachments()->set(QStringLiteral("notes.txt"), QByteArray("synthetic"));
+    entry->attachments()->set(QStringLiteral("old.bin"), QByteArray(16, 'x'));
+    MessageBox::setNextAnswer(MessageBox::Discard);
+    bridge()->editor()->cancel();
+    QTRY_VERIFY(!bridge()->editor());
+
+    openEditor(QStringLiteral("Demo Bank"));
+    auto editor = bridge()->editor();
+    QCOMPARE(editor->attachmentCount(), 2);
+    QVERIFY(editor->renameAttachment(QStringLiteral("notes.txt"), QStringLiteral("readme.txt")));
+    QVERIFY(!editor->renameAttachment(QStringLiteral("readme.txt"), QStringLiteral("old.bin"))); // name taken
+    MessageBox::setNextAnswer(MessageBox::Remove);
+    editor->removeAttachment(QStringLiteral("old.bin"));
+    QCOMPARE(editor->attachmentCount(), 1);
+    // Nothing is committed before Save
+    QVERIFY(entry->attachments()->hasKey(QStringLiteral("old.bin")));
+    QVERIFY(saveEditor());
+    QTRY_VERIFY(!bridge()->editor());
+    QCOMPARE(entry->attachments()->keys(), QStringList{QStringLiteral("readme.txt")});
+    QCOMPARE(entry->attachments()->value(QStringLiteral("readme.txt")), QByteArray("synthetic"));
+}
+
+void TestGuiModernQuick::testEditorHistoryRestoreAndDelete()
+{
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    const auto originalTitle = entry->title();
+    const auto originalPassword = entry->password();
+    item("modernQuickEditorTitle")->setProperty("text", QStringLiteral("Demo Bank (renamed)"));
+    editorInput("modernQuickEditorPassword")->setProperty("text", QStringLiteral("synthetic-new-1"));
+    QVERIFY(saveEditor());
+    QTRY_VERIFY(!bridge()->editor());
+    const int history = entry->historyItems().size();
+    QVERIFY(history >= 1);
+
+    // Restore the newest previous version: the editor reloads with its values; nothing changes until Save
+    openEditor(QStringLiteral("Demo Bank (renamed)"));
+    const auto versions = bridge()->editor()->history();
+    QCOMPARE(versions.size(), history);
+    bridge()->editor()->restoreHistory(versions.first().toMap().value("index").toInt());
+    QTRY_COMPARE(item("modernQuickEditorTitle")->property("text").toString(), originalTitle);
+    QTRY_COMPARE(editorInput("modernQuickEditorPassword")->property("text").toString(), originalPassword);
+    QVERIFY(item("modernQuickEditorRestored")->isVisible());
+    QVERIFY(bridge()->editor()->modified());
+    QCOMPARE(entry->title(), QStringLiteral("Demo Bank (renamed)"));
+    QVERIFY(saveEditor());
+    QTRY_VERIFY(!bridge()->editor());
+    QCOMPARE(entry->title(), originalTitle);
+    QCOMPARE(entry->password(), originalPassword);
+    QCOMPARE(entry->historyItems().size(), history + 1);
+
+    // Delete one version, then save: the history shrinks
+    openEditor(originalTitle);
+    const int before = entry->historyItems().size();
+    bridge()->editor()->deleteHistory(0);
+    QCOMPARE(bridge()->editor()->history().size(), before - 1);
+    QCOMPARE(entry->historyItems().size(), before); // applied on save only
+    QVERIFY(saveEditor());
+    QTRY_VERIFY(!bridge()->editor());
+    QCOMPARE(entry->historyItems().size(), before - 1);
+}
+
+void TestGuiModernQuick::testSelectionWhileEditingAsks()
+{
+    openEditor(QStringLiteral("Demo Bank"));
+    auto edited = m_dbWidget->currentSelectedEntry();
+    bridge()->editor()->setModified(true);
+    const int other = rowOf(QStringLiteral("Git Hosting"));
+    // Cancel keeps editing and selects the edited entry again
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    bridge()->selectEntry(other);
+    QTRY_COMPARE(m_dbWidget->currentSelectedEntry(), edited);
+    QVERIFY(bridge()->editor());
+    // Discard closes the editor and keeps the new selection
+    MessageBox::setNextAnswer(MessageBox::Discard);
+    bridge()->selectEntry(other);
+    QTRY_VERIFY(!bridge()->editor());
+    QCOMPARE(m_dbWidget->currentSelectedEntry()->title(), QStringLiteral("Git Hosting"));
+}
+
+void TestGuiModernQuick::testGroupEditorEdit()
+{
+    auto group = m_dbWidget->database()->rootGroup()->children().first();
+    const auto uuid = group->uuid();
+    openGroupEditor(group);
+    QVERIFY(!bridge()->groupEditor()->creating());
+    QTRY_COMPARE(item("modernQuickGroupEditorName")->property("text").toString(), group->name());
+    // The entry details are hidden while editing; the classic editor is not shown
+    QVERIFY(!item("modernQuickDetails")->findChild<QQuickItem*>("modernQuickEditor"));
+
+    item("modernQuickGroupEditorName")->setProperty("text", QStringLiteral("Renamed Group"));
+    item("modernQuickGroupEditorNotes")->setProperty("text", QStringLiteral("Synthetic notes"));
+    item("modernQuickGroupEditorSearch")->setProperty("value", QStringLiteral("2"));
+    item("modernQuickGroupEditorCustomSequence")->setProperty("checked", true);
+    item("modernQuickGroupEditorSequence")->setProperty("text", QStringLiteral("{PASSWORD}{ENTER}"));
+    QVariant saved;
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickGroupEditor"), "save", Q_RETURN_ARG(QVariant, saved)));
+    QVERIFY(saved.toBool());
+    QTRY_VERIFY(!bridge()->groupEditor());
+
+    QCOMPARE(group->uuid(), uuid);
+    QCOMPARE(group->name(), QStringLiteral("Renamed Group"));
+    QCOMPARE(group->notes(), QStringLiteral("Synthetic notes"));
+    QCOMPARE(group->searchingEnabled(), Group::Disable);
+    QCOMPARE(group->defaultAutoTypeSequence(), QStringLiteral("{PASSWORD}{ENTER}"));
+    QCOMPARE(m_dbWidget->currentGroup(), group);
+
+    // An empty name is refused
+    openGroupEditor(group);
+    item("modernQuickGroupEditorName")->setProperty("text", QStringLiteral("   "));
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickGroupEditor"), "save", Q_RETURN_ARG(QVariant, saved)));
+    QVERIFY(!saved.toBool());
+    QTRY_VERIFY(item("modernQuickGroupEditorError")->isVisible());
+    MessageBox::setNextAnswer(MessageBox::Discard);
+    bridge()->groupEditor()->setModified(true);
+    bridge()->groupEditor()->cancel();
+    QTRY_VERIFY(!bridge()->groupEditor());
+    QCOMPARE(group->name(), QStringLiteral("Renamed Group"));
+}
+
+void TestGuiModernQuick::testGroupEditorCreate()
+{
+    auto parent = m_dbWidget->database()->rootGroup();
+    m_dbWidget->groupView()->setCurrentGroup(parent);
+    const int count = parent->children().size();
+    m_dbWidget->createGroup();
+    QTRY_VERIFY(bridge()->groupEditor());
+    QVERIFY(bridge()->groupEditor()->creating());
+    QTRY_VERIFY(item("modernQuickGroupEditor"));
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+    QCOMPARE(parent->children().size(), count); // nothing is added before Save
+
+    item("modernQuickGroupEditorName")->setProperty("text", QStringLiteral("Synthetic Group"));
+    QVariant saved;
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickGroupEditor"), "save", Q_RETURN_ARG(QVariant, saved)));
+    QVERIFY(saved.toBool());
+    QTRY_VERIFY(!bridge()->groupEditor());
+    QCOMPARE(parent->children().size(), count + 1);
+    auto created = parent->children().last();
+    QCOMPARE(created->name(), QStringLiteral("Synthetic Group"));
+    QVERIFY(!created->uuid().isNull());
+    QTRY_COMPARE(m_dbWidget->currentGroup(), created);
+
+    // Cancelling a new group adds nothing
+    m_dbWidget->createGroup();
+    QTRY_VERIFY(bridge()->groupEditor());
+    QMetaObject::invokeMethod(item("modernQuickGroupEditorCancel"), "clicked");
+    QTRY_VERIFY(!bridge()->groupEditor());
+    QCOMPARE(parent->children().size(), count + 1);
+}
+
+void TestGuiModernQuick::testGroupEditorCloneCancel()
+{
+    auto group = m_dbWidget->database()->rootGroup()->children().first();
+    auto parent = group->parentGroup();
+    m_dbWidget->groupView()->setCurrentGroup(group);
+    const int count = parent->children().size();
+    m_dbWidget->cloneGroup();
+    QTRY_VERIFY(bridge()->groupEditor());
+    QVERIFY(bridge()->groupEditor()->creating());
+    auto clone = bridge()->groupEditor()->group();
+    QVERIFY(clone && clone != group);
+    QCOMPARE(parent->children().size(), count + 1);
+    QTRY_VERIFY(item("modernQuickGroupEditorName")->property("text").toString().contains(group->name()));
+
+    // Cancel removes the clone again
+    QPointer<Group> guard(clone);
+    QMetaObject::invokeMethod(item("modernQuickGroupEditorCancel"), "clicked");
+    QTRY_VERIFY(!bridge()->groupEditor());
+    QTRY_VERIFY(!guard);
+    QCOMPARE(parent->children().size(), count);
+}
+
+void TestGuiModernQuick::testGroupEditorIconToChildren()
+{
+    Group* group = nullptr;
+    for (auto child : m_dbWidget->database()->rootGroup()->children()) {
+        if (!child->entries().isEmpty() && child != m_dbWidget->database()->metadata()->recycleBin()) {
+            group = child;
+            break;
+        }
+    }
+    QVERIFY(group);
+    openGroupEditor(group);
+    auto editorItem = item("modernQuickGroupEditor");
+    editorItem->setProperty("iconNumber", 7);
+    editorItem->setProperty("iconUuid", QString());
+    editorItem->setProperty("applyIconTo", QStringLiteral("entries"));
+    QVariant saved;
+    QVERIFY(QMetaObject::invokeMethod(editorItem, "save", Q_RETURN_ARG(QVariant, saved)));
+    QVERIFY(saved.toBool());
+    QTRY_VERIFY(!bridge()->groupEditor());
+    QCOMPARE(group->iconNumber(), 7);
+    for (auto entry : group->entries()) {
+        QCOMPARE(entry->iconNumber(), 7);
+    }
+}
+
 void TestGuiModernQuick::testContextMenus()
 {
     selectEntry(QStringLiteral("Git Hosting"));
@@ -977,8 +1280,21 @@ void TestGuiModernQuick::testScreenshots()
         QTest::qWait(400);
         QVERIFY(
             m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-editor-%1.png").arg(theme))));
+        for (const auto& name : {"modernQuickEditorAttachments", "modernQuickEditorHistory"}) {
+            item(name)->setProperty("expanded", true);
+        }
+        auto flick = item("modernQuickEditor")->findChild<QQuickItem*>(QString(), Qt::FindDirectChildrenOnly);
+        Q_UNUSED(flick)
         QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
         QTRY_VERIFY(!bridge()->editor());
+
+        openGroupEditor(m_dbWidget->database()->rootGroup()->children().first());
+        item("modernQuickGroupEditorIconSection")->setProperty("expanded", true);
+        QTest::qWait(400);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("quick-group-editor-%1.png").arg(theme))));
+        QMetaObject::invokeMethod(item("modernQuickGroupEditorCancel"), "clicked");
+        QTRY_VERIFY(!bridge()->groupEditor());
 
         QPointer<ModernUI::QuickThemeEditorDialog> dialog = ModernUI::QuickThemeEditorDialog::open(m_mainWindow.data());
         QTRY_VERIFY(dialog && dialog->isReady());

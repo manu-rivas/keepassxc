@@ -78,8 +78,23 @@ namespace ModernUI
                 emitCurrentChanged();
             });
         }
+        // Editing ends without saving when the database locks or is replaced (no secrets left in inputs)
+        connect(dbWidget, &DatabaseWidget::databaseLockRequested, this, [this] {
+            closeEditor(nullptr);
+            closeGroupEditor(nullptr);
+        });
+        // Picking another entry or group while editing asks before discarding changes
+        connect(entryView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
+            QTimer::singleShot(0, this, &QuickBridge::onSelectionWhileEditing);
+        });
+        if (groupView && groupView->selectionModel()) {
+            connect(groupView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
+                QTimer::singleShot(0, this, &QuickBridge::onGroupSelectionWhileEditing);
+            });
+        }
         connect(dbWidget, &DatabaseWidget::databaseReplaced, this, [this] {
             closeEditor(nullptr);
+            closeGroupEditor(nullptr);
             emit databaseChanged();
             emit listChanged();
             emitCurrentChanged();
@@ -528,20 +543,21 @@ namespace ModernUI
     void QuickBridge::openEditor(Entry* entry)
     {
         if (entry && entry->group()) {
-            startEditor(new QuickEntryEditor(m_dbWidget, entry, nullptr, this));
+            startEditor(new QuickEntryEditor(m_dbWidget, entry, nullptr, m_imageKey, this));
         }
     }
 
     void QuickBridge::openCreator(Group* parent)
     {
         if (parent) {
-            startEditor(new QuickEntryEditor(m_dbWidget, nullptr, parent, this));
+            startEditor(new QuickEntryEditor(m_dbWidget, nullptr, parent, m_imageKey, this));
         }
     }
 
     void QuickBridge::startEditor(QuickEntryEditor* editor)
     {
         closeEditor(nullptr);
+        closeGroupEditor(nullptr);
         m_editor = editor;
         connect(editor, &QuickEntryEditor::finished, this, &QuickBridge::closeEditor);
         connect(editor, &QuickEntryEditor::moreOptionsRequested, this, &QuickBridge::moreOptionsRequested);
@@ -584,6 +600,84 @@ namespace ModernUI
             }
         }
         closeEditor(nullptr);
+    }
+
+    QuickGroupEditor* QuickBridge::groupEditor() const
+    {
+        return m_groupEditor;
+    }
+
+    void QuickBridge::openGroupEditor(Group* group, bool discardOnCancel)
+    {
+        if (group && group->parentGroup()) {
+            startGroupEditor(new QuickGroupEditor(m_dbWidget, group, nullptr, m_imageKey, discardOnCancel, this));
+        } else if (group) {
+            // The root group has no parent: same editor, inheritance shown from the defaults
+            startGroupEditor(new QuickGroupEditor(m_dbWidget, group, nullptr, m_imageKey, false, this));
+        }
+    }
+
+    void QuickBridge::openGroupCreator(Group* parent)
+    {
+        if (parent) {
+            startGroupEditor(new QuickGroupEditor(m_dbWidget, nullptr, parent, m_imageKey, false, this));
+        }
+    }
+
+    void QuickBridge::startGroupEditor(QuickGroupEditor* editor)
+    {
+        closeEditor(nullptr);
+        closeGroupEditor(nullptr);
+        m_groupEditor = editor;
+        connect(editor, &QuickGroupEditor::finished, this, &QuickBridge::closeGroupEditor);
+        connect(editor, &QuickGroupEditor::moreOptionsRequested, this, &QuickBridge::groupMoreOptionsRequested);
+        emit groupEditorChanged();
+    }
+
+    void QuickBridge::closeGroupEditor(Group* select)
+    {
+        if (auto editor = m_groupEditor.data()) {
+            m_groupEditor.clear();
+            emit groupEditorChanged();
+            editor->deleteLater();
+        }
+        if (select && m_groupView) {
+            m_groupView->setCurrentGroup(select);
+            if (select->parentGroup()) {
+                m_groupView->expandGroup(select->parentGroup());
+            }
+        }
+    }
+
+    void QuickBridge::onGroupSelectionWhileEditing()
+    {
+        if (!m_groupEditor || !m_dbWidget || !m_groupView) {
+            return;
+        }
+        auto current = m_groupView->currentGroup();
+        if (!m_groupEditor->creating() && current == m_groupEditor->group()) {
+            return;
+        }
+        if (m_groupEditor->creating() && m_groupEditor->group() && current == m_groupEditor->group()) {
+            return; // the fresh clone is selected while it is being edited
+        }
+        if (m_groupEditor->modified()) {
+            auto result = MessageBox::question(m_dbWidget,
+                                               tr("Discard changes?"),
+                                               tr("You have unsaved changes to the group you were editing."),
+                                               MessageBox::Discard | MessageBox::Cancel,
+                                               MessageBox::Cancel);
+            if (result == MessageBox::Cancel) {
+                if (m_groupEditor->group()) {
+                    m_groupView->setCurrentGroup(m_groupEditor->group());
+                }
+                return;
+            }
+        }
+        // Leaving an unconfirmed clone discards it, as its own Cancel does
+        QPointer<Group> unconfirmedClone = m_groupEditor->creating() ? m_groupEditor->group() : nullptr;
+        closeGroupEditor(nullptr);
+        delete unconfirmedClone.data();
     }
 
     void QuickBridge::emitCurrentChanged()

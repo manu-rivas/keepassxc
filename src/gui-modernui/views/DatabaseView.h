@@ -96,6 +96,9 @@ namespace ModernUI
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<EntryView> m_entryView;
         bool m_allowClassicEditor = false;
+        // "Advanced" in the Qt Quick group editor: let the standard group editor open once
+        bool m_allowClassicGroupEditor = false;
+        bool interceptClassicGroupEditor();
         int m_appliedDark = -1; // appearance key: revision << 1 | dark
         bool m_applyingTheme = false;
     };

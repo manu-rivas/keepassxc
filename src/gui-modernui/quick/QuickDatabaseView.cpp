@@ -30,6 +30,8 @@
 
 #include "QuickBridge.h"
 #include "QuickEntryEditor.h"
+#include "QuickGroupEditor.h"
+#include "QuickIconLibrary.h"
 #include "QuickImageProvider.h"
 #include "QuickTheme.h"
 #include "SecretText.h"
@@ -61,6 +63,10 @@ namespace ModernUI
                 "org.keepassxc.modern", 1, 0, "Bridge", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickEntryEditor>(
                 "org.keepassxc.modern", 1, 0, "EditorSession", QStringLiteral("Provided by KeePassXC"));
+            qmlRegisterUncreatableType<QuickGroupEditor>(
+                "org.keepassxc.modern", 1, 0, "GroupEditorSession", QStringLiteral("Provided by KeePassXC"));
+            qmlRegisterUncreatableType<QuickIconLibrary>(
+                "org.keepassxc.modern", 1, 0, "IconLibrary", QStringLiteral("Provided by KeePassXC"));
             qRegisterMetaType<QuickPalette>();
         }
     } // namespace
@@ -85,6 +91,29 @@ namespace ModernUI
         return s_theme;
     }
 
+    namespace
+    {
+        int s_engineUsers = 0;
+    } // namespace
+
+    void QuickDatabaseView::acquireEngine()
+    {
+        sharedEngine();
+        ++s_engineUsers;
+    }
+
+    void QuickDatabaseView::releaseEngine()
+    {
+        if (--s_engineUsers > 0) {
+            return;
+        }
+        s_engineUsers = 0;
+        auto engine = s_engine;
+        s_engine = nullptr;
+        s_theme = nullptr;
+        delete engine; // also deletes the theme object and the image provider
+    }
+
     void QuickDatabaseView::refreshTheme()
     {
         if (s_theme) {
@@ -104,6 +133,7 @@ namespace ModernUI
         , m_imageKey(QuickImageProvider::registerDatabase(dbWidget))
     {
         setObjectName(QStringLiteral("modernQuickView"));
+        acquireEngine();
         m_bridge = new QuickBridge(dbWidget, groupView, tagView, entryView, m_imageKey, this);
 
         auto layout = new QVBoxLayout(this);
@@ -139,7 +169,12 @@ namespace ModernUI
     {
         // The scene goes first: its bindings reference the bridge and the context
         delete m_root.data();
+        delete m_quick;
+        m_quick = nullptr;
+        delete m_context;
+        m_context = nullptr;
         QuickImageProvider::unregisterDatabase(m_imageKey);
+        releaseEngine();
     }
 
     bool QuickDatabaseView::eventFilter(QObject* watched, QEvent* event)

@@ -68,6 +68,10 @@ namespace ModernUI
         static QuickTheme* sharedTheme();
         // Re-reads the theme for all Qt Quick views
         static void refreshTheme();
+        // Views using the shared engine hold a reference; the engine is destroyed with the last one, before
+        // QApplication goes away (destroying it during ~QApplication can block on its image reader thread).
+        static void acquireEngine();
+        static void releaseEngine();
 
     protected:
         bool eventFilter(QObject* watched, QEvent* event) override;

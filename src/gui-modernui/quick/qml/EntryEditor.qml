@@ -17,6 +17,8 @@ Rectangle {
     required property var editor
     readonly property var pal: theme.details
     property int quality: -1
+    property int iconNumber: 0
+    property string iconUuid: ""
     color: pal.background
 
     function markEdited() { editor.modified = true }
@@ -37,8 +39,34 @@ Rectangle {
             expires: expiresToggle.checked,
             expiry: expiryInput.text,
             password: passwordRow.input,
-            fields: fields
+            fields: fields,
+            iconNumber: iconNumber,
+            iconUuid: iconUuid,
+            autoTypeEnabled: autoTypeToggle.checked,
+            customSequence: customSequenceToggle.checked,
+            sequence: sequenceInput.text,
+            associations: associationList(),
+            browser: browserValues(),
+            excludeFromReports: excludeToggle.checked
         }
+    }
+    function associationList() {
+        const list = []
+        for (let i = 0; i < assocRepeater.count; ++i) {
+            const row = assocRepeater.itemAt(i)
+            if (row)
+                list.push({ window: row.windowText, sequence: row.sequenceText })
+        }
+        return list
+    }
+    function browserValues() {
+        const values = {}
+        for (let i = 0; i < browserRepeater.count; ++i) {
+            const row = browserRepeater.itemAt(i)
+            if (row && row.optionEnabled)
+                values[row.optionKey] = row.checked
+        }
+        return values
     }
     function save() { return editor.save(form()) }
     function updateQuality() { quality = editor.passwordQuality(passwordRow.input) }
@@ -66,6 +94,15 @@ Rectangle {
         const fields = editor.fields
         for (let i = 0; i < fields.length; ++i)
             fieldModel.append({ name: fields[i].name, isProtected: fields[i].protected, source: i })
+        iconNumber = editor.iconNumber
+        iconUuid = editor.iconUuid
+        autoTypeToggle.checked = editor.autoTypeEnabled
+        customSequenceToggle.checked = editor.customSequence
+        sequenceInput.text = editor.sequence
+        const associations = editor.associations
+        for (let j = 0; j < associations.length; ++j)
+            assocModel.append({ window: associations[j].window, sequence: associations[j].sequence })
+        excludeToggle.checked = editor.excludeFromReports
         updateQuality()
         titleInput.forceActiveFocus()
     }
@@ -87,6 +124,12 @@ Rectangle {
     }
 
     ListModel { id: fieldModel }
+    ListModel { id: assocModel }
+
+    component RowAction: IconButton {
+        pal: view.pal
+        iconSize: 15
+    }
 
     component Card: Rectangle {
         Layout.fillWidth: true
@@ -168,6 +211,26 @@ Rectangle {
             width: Math.min(flick.width - 48, 640)
             spacing: 14
 
+            // ---- Restoring an older version
+            Rectangle {
+                objectName: "modernQuickEditorRestored"
+                Layout.fillWidth: true
+                visible: view.editor.restoredFrom.length > 0
+                radius: theme.radiusMd
+                color: view.pal.warningSurface
+                implicitHeight: restoredText.implicitHeight + 18
+                Text {
+                    id: restoredText
+                    x: 14
+                    width: parent.width - 28
+                    anchors.verticalCenter: parent.verticalCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Showing the version from %1. Save to restore it.").arg(view.editor.restoredFrom)
+                    font: theme.captionFont
+                    color: view.pal.warning
+                }
+            }
+
             // ---- Header: avatar and big title
             RowLayout {
                 Layout.fillWidth: true
@@ -178,6 +241,23 @@ Rectangle {
                     Layout.preferredHeight: 56
                     radius: theme.radiusLg + 4
                     color: Qt.rgba(view.pal.accent.r, view.pal.accent.g, view.pal.accent.b, view.pal.dark ? 0.20 : 0.12)
+                    TapHandler {
+                        onTapped: {
+                            iconSection.expanded = true
+                            Qt.callLater(() => flick.contentY = Math.max(0, iconSection.y - 20))
+                        }
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    Image {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: -4
+                        width: 22
+                        height: 22
+                        sourceSize: Qt.size(22 * Screen.devicePixelRatio, 22 * Screen.devicePixelRatio)
+                        source: view.iconUuid.length > 0 ? view.editor.icons.customSource(view.iconUuid)
+                                                         : view.editor.icons.builtinSource(view.iconNumber)
+                    }
                     Text {
                         anchors.centerIn: parent
                         text: {
@@ -594,37 +674,337 @@ Rectangle {
                 }
             }
 
-            // ---- Things handled by the standard editor
-            Text {
-                Layout.fillWidth: true
-                visible: view.editor.attachmentCount > 0 || view.editor.hasTotp
-                wrapMode: Text.WordWrap
-                font: theme.captionFont
-                color: view.pal.textTertiary
-                text: {
-                    const parts = []
-                    if (view.editor.attachmentCount > 0)
-                        parts.push(qsTr("%n attachment(s)", "", view.editor.attachmentCount))
-                    if (view.editor.hasTotp)
-                        parts.push(qsTr("One-time password configured"))
-                    return parts.join("  ·  ")
+            // ---- Icon
+            Section {
+                id: iconSection
+                objectName: "modernQuickEditorIconSection"
+                pal: view.pal
+                iconName: "image"
+                title: qsTr("Icon")
+                summary: view.iconUuid.length > 0 ? qsTr("Custom icon") : qsTr("Standard icon %1").arg(view.iconNumber)
+                IconPicker {
+                    Layout.fillWidth: true
+                    pal: view.pal
+                    library: view.editor.icons
+                    iconNumber: view.iconNumber
+                    iconUuid: view.iconUuid
+                    onPicked: (number, uuid) => { view.iconNumber = number; view.iconUuid = uuid; view.markEdited() }
                 }
             }
-            AbstractButton {
-                id: moreButton
-                objectName: "modernQuickEditorMore"
-                Layout.alignment: Qt.AlignLeft
-                hoverEnabled: true
-                text: qsTr("More options: auto-type, attachments, icon, one-time password, history…")
-                Accessible.name: text
-                onClicked: view.editor.moreOptions(view.form())
-                background: Item {}
-                contentItem: Text {
-                    text: moreButton.text
-                    font: theme.bodyFont
-                    color: view.pal.accent
-                    opacity: moreButton.hovered ? 1 : 0.85
+
+            // ---- Attachments
+            Section {
+                id: attachmentSection
+                objectName: "modernQuickEditorAttachments"
+                pal: view.pal
+                iconName: "paperclip"
+                title: qsTr("Attachments")
+                summary: view.editor.attachmentCount > 0 ? qsTr("%n file(s)", "", view.editor.attachmentCount)
+                                                         : qsTr("No files")
+                Repeater {
+                    model: view.editor.attachments
+                    delegate: Item {
+                        id: attachmentRow
+                        required property var modelData
+                        property bool renaming: false
+                        Layout.fillWidth: true
+                        implicitHeight: 44
+                        ModernIcon { x: 0; anchors.verticalCenter: parent.verticalCenter; name: "paperclip"; size: 16; color: view.pal.textSecondary }
+                        Column {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 28
+                            anchors.right: attachmentActions.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                visible: !attachmentRow.renaming
+                                width: parent.width
+                                text: attachmentRow.modelData.name
+                                font: theme.bodyFont
+                                color: view.pal.cardText
+                                elide: Text.ElideMiddle
+                            }
+                            PlainInput {
+                                id: renameInput
+                                visible: attachmentRow.renaming
+                                width: parent.width
+                                pal: view.pal
+                                Accessible.name: qsTr("Attachment name")
+                                onAccepted: {
+                                    if (view.editor.renameAttachment(attachmentRow.modelData.name, text))
+                                        attachmentRow.renaming = false
+                                }
+                                Keys.onEscapePressed: attachmentRow.renaming = false
+                            }
+                            Text {
+                                text: attachmentRow.modelData.size
+                                font: theme.captionFont
+                                color: view.pal.cardTextSecondary
+                            }
+                        }
+                        Row {
+                            id: attachmentActions
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            RowAction { iconName: "external"; text: qsTr("Open %1").arg(attachmentRow.modelData.name); onClicked: view.editor.openAttachment(attachmentRow.modelData.name) }
+                            RowAction { iconName: "save"; text: qsTr("Save %1 to disk").arg(attachmentRow.modelData.name); onClicked: view.editor.saveAttachment(attachmentRow.modelData.name) }
+                            RowAction {
+                                iconName: "pencil"
+                                text: qsTr("Rename %1").arg(attachmentRow.modelData.name)
+                                onClicked: {
+                                    renameInput.text = attachmentRow.modelData.name
+                                    attachmentRow.renaming = true
+                                    renameInput.forceActiveFocus()
+                                    renameInput.selectAll()
+                                }
+                            }
+                            RowAction { iconName: "trash"; text: qsTr("Remove %1").arg(attachmentRow.modelData.name); onClicked: view.editor.removeAttachment(attachmentRow.modelData.name) }
+                        }
+                    }
+                }
+                TextButton {
+                    objectName: "modernQuickEditorAddAttachment"
+                    text: qsTr("Add files…")
+                    iconName: "plus"
+                    pal: view.pal
+                    onClicked: view.editor.addAttachments()
+                }
+            }
+
+            // ---- Auto-Type
+            Section {
+                objectName: "modernQuickEditorAutoType"
+                pal: view.pal
+                iconName: "keyboard"
+                title: qsTr("Auto-Type")
+                summary: !autoTypeToggle.checked ? qsTr("Off")
+                         : assocModel.count > 0 ? qsTr("On · %n window(s)", "", assocModel.count) : qsTr("On")
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { Layout.fillWidth: true; text: qsTr("Enable Auto-Type for this entry"); font: theme.bodyFont; color: view.pal.cardText }
+                    Toggle { id: autoTypeToggle; objectName: "modernQuickEditorAutoTypeEnabled"; text: qsTr("Enable Auto-Type for this entry"); pal: view.pal; checked: true; onToggled: view.markEdited() }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    enabled: autoTypeToggle.checked
+                    opacity: enabled ? 1 : 0.5
+                    Text { Layout.fillWidth: true; text: qsTr("Use a custom sequence"); font: theme.bodyFont; color: view.pal.cardText }
+                    Toggle { id: customSequenceToggle; objectName: "modernQuickEditorCustomSequence"; text: qsTr("Use a custom sequence"); pal: view.pal; onToggled: view.markEdited() }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: autoTypeToggle.checked
+                    implicitHeight: 36
+                    radius: theme.radiusMd
+                    color: view.pal.background
+                    border.width: 1
+                    border.color: sequenceInput.activeFocus ? view.pal.accent : view.pal.border
+                    PlainInput {
+                        id: sequenceInput
+                        objectName: "modernQuickEditorSequence"
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        pal: view.pal
+                        font: theme.monoFont
+                        readOnly: !customSequenceToggle.checked
+                        opacity: customSequenceToggle.checked ? 1 : 0.6
+                        Accessible.name: qsTr("Auto-Type sequence")
+                        onTextEdited: view.markEdited()
+                    }
+                }
+                Text {
+                    visible: autoTypeToggle.checked
+                    text: qsTr("Window associations")
+                    font: theme.captionFont
+                    color: view.pal.cardTextSecondary
+                    topPadding: 4
+                }
+                Repeater {
+                    id: assocRepeater
+                    model: assocModel
+                    delegate: RowLayout {
+                        id: assocRow
+                        required property int index
+                        required property string window
+                        required property string sequence
+                        readonly property string windowText: windowInput.text
+                        readonly property string sequenceText: assocSequence.text
+                        visible: autoTypeToggle.checked
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            radius: theme.radiusMd
+                            color: view.pal.background
+                            border.width: 1
+                            border.color: windowInput.activeFocus ? view.pal.accent : view.pal.border
+                            PlainInput {
+                                id: windowInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                pal: view.pal
+                                text: assocRow.window
+                                placeholderText: qsTr("Window title (wildcards allowed)")
+                                Accessible.name: qsTr("Window title")
+                                onTextEdited: view.markEdited()
+                            }
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 170
+                            implicitHeight: 34
+                            radius: theme.radiusMd
+                            color: view.pal.background
+                            border.width: 1
+                            border.color: assocSequence.activeFocus ? view.pal.accent : view.pal.border
+                            PlainInput {
+                                id: assocSequence
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                pal: view.pal
+                                font: theme.monoFont
+                                text: assocRow.sequence
+                                placeholderText: qsTr("Default sequence")
+                                Accessible.name: qsTr("Sequence for this window")
+                                onTextEdited: view.markEdited()
+                            }
+                        }
+                        RowAction { iconName: "trash"; text: qsTr("Remove window"); onClicked: { assocModel.remove(assocRow.index); view.markEdited() } }
+                    }
+                }
+                TextButton {
+                    visible: autoTypeToggle.checked
+                    text: qsTr("Add window")
+                    iconName: "plus"
+                    pal: view.pal
+                    onClicked: { assocModel.append({ window: "", sequence: "" }); view.markEdited() }
+                }
+            }
+
+            // ---- Browser integration
+            Section {
+                objectName: "modernQuickEditorBrowser"
+                visible: view.editor.browserAvailable
+                pal: view.pal
+                iconName: "globe"
+                title: qsTr("Browser Integration")
+                Text {
+                    Layout.fillWidth: true
+                    visible: view.editor.browserOverridden
                     wrapMode: Text.WordWrap
+                    text: qsTr("Some settings are set by the group and cannot be changed here.")
+                    font: theme.captionFont
+                    color: view.pal.cardTextSecondary
+                }
+                Repeater {
+                    id: browserRepeater
+                    model: view.editor.browserOptions
+                    delegate: RowLayout {
+                        required property var modelData
+                        readonly property string optionKey: modelData.key
+                        readonly property bool optionEnabled: modelData.enabled
+                        property alias checked: browserToggle.checked
+                        Layout.fillWidth: true
+                        enabled: modelData.enabled
+                        opacity: enabled ? 1 : 0.55
+                        Text { Layout.fillWidth: true; text: modelData.label; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
+                        Toggle {
+                            id: browserToggle
+                            text: modelData.label
+                            pal: view.pal
+                            checked: modelData.checked
+                            onToggled: view.markEdited()
+                        }
+                    }
+                }
+            }
+
+            // ---- History
+            Section {
+                objectName: "modernQuickEditorHistory"
+                visible: !view.editor.creating
+                pal: view.pal
+                iconName: "history"
+                title: qsTr("History")
+                summary: view.editor.history.length > 0 ? qsTr("%n previous version(s)", "", view.editor.history.length)
+                                                        : qsTr("No previous versions")
+                Repeater {
+                    model: view.editor.history
+                    delegate: Item {
+                        id: historyRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 46
+                        Column {
+                            anchors.left: parent.left
+                            anchors.right: historyActions.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { width: parent.width; text: historyRow.modelData.time; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideRight }
+                            Text {
+                                width: parent.width
+                                text: [historyRow.modelData.title, historyRow.modelData.username].filter(t => t.length > 0).join("  ·  ")
+                                font: theme.captionFont
+                                color: view.pal.cardTextSecondary
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Row {
+                            id: historyActions
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            TextButton { text: qsTr("Restore"); pal: view.pal; onClicked: view.editor.restoreHistory(historyRow.modelData.index) }
+                            RowAction { iconName: "trash"; text: qsTr("Delete this version"); onClicked: view.editor.deleteHistory(historyRow.modelData.index) }
+                        }
+                    }
+                }
+                TextButton {
+                    visible: view.editor.history.length > 1
+                    text: qsTr("Delete all history")
+                    iconName: "trash"
+                    pal: view.pal
+                    onClicked: view.editor.deleteAllHistory()
+                }
+            }
+
+            // ---- Advanced
+            Section {
+                objectName: "modernQuickEditorAdvanced"
+                pal: view.pal
+                iconName: "shield"
+                title: qsTr("Advanced")
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { Layout.fillWidth: true; text: qsTr("Exclude from database reports"); font: theme.bodyFont; color: view.pal.cardText }
+                    Toggle { id: excludeToggle; objectName: "modernQuickEditorExcludeReports"; text: qsTr("Exclude from database reports"); pal: view.pal; onToggled: view.markEdited() }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: view.editor.hasTotp
+                    text: qsTr("A one-time password is configured. Set it up from the entry menu (TOTP).")
+                    font: theme.captionFont
+                    color: view.pal.cardTextSecondary
+                    wrapMode: Text.WordWrap
+                }
+                AbstractButton {
+                    id: moreButton
+                    objectName: "modernQuickEditorMore"
+                    Layout.bottomMargin: 4
+                    hoverEnabled: true
+                    text: qsTr("SSH agent, colors and properties…")
+                    Accessible.name: text
+                    onClicked: view.editor.moreOptions(view.form())
+                    background: Item {}
+                    contentItem: Text {
+                        text: moreButton.text
+                        font: theme.bodyFont
+                        color: view.pal.accent
+                        opacity: moreButton.hovered ? 1 : 0.85
+                    }
                 }
             }
         }

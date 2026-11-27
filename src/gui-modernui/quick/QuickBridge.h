@@ -25,6 +25,7 @@
 #include <QStringList>
 
 #include "QuickEntryEditor.h"
+#include "QuickGroupEditor.h"
 
 class DatabaseWidget;
 class Entry;
@@ -78,6 +79,7 @@ namespace ModernUI
         Q_PROPERTY(bool totpVisible READ totpVisible NOTIFY currentChanged)
         // The open editing session, or null
         Q_PROPERTY(ModernUI::QuickEntryEditor* editor READ editor NOTIFY editorChanged)
+        Q_PROPERTY(ModernUI::QuickGroupEditor* groupEditor READ groupEditor NOTIFY groupEditorChanged)
 
     public:
         enum class Secret
@@ -126,6 +128,12 @@ namespace ModernUI
         void openCreator(Group* parent);
         void closeEditor(Entry* select);
 
+        QuickGroupEditor* groupEditor() const;
+        // Group editing in the Qt Quick editor. discardOnCancel: `group` is a fresh clone not yet confirmed.
+        void openGroupEditor(Group* group, bool discardOnCancel = false);
+        void openGroupCreator(Group* parent);
+        void closeGroupEditor(Group* select);
+
         // C++ only (not invokable from QML): current value of a secret of the selected entry, for painting.
         QString secretValue(Secret secret) const;
         DatabaseWidget* databaseWidget() const;
@@ -172,6 +180,9 @@ namespace ModernUI
         // Mirrors Clipboard::updateCountdown (status text only, never the copied value)
         void clipboardCountdown(int percentage, const QString& message);
         void editorChanged();
+        void groupEditorChanged();
+        // The group editor asked for the standard group editor (KeeShare, restriction key, properties)
+        void groupMoreOptionsRequested(Group* group);
         // The editor asked for the standard editor (auto-type, attachments, icon, history...)
         void moreOptionsRequested(Entry* entry);
 
@@ -182,6 +193,8 @@ namespace ModernUI
         void emitCurrentChanged();
         void startEditor(QuickEntryEditor* editor);
         void onSelectionWhileEditing();
+        void onGroupSelectionWhileEditing();
+        void startGroupEditor(QuickGroupEditor* editor);
 
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<GroupView> m_groupView;
@@ -190,6 +203,7 @@ namespace ModernUI
         QuickEntryModel* m_entryModel;
         int m_imageKey;
         QPointer<QuickEntryEditor> m_editor;
+        QPointer<QuickGroupEditor> m_groupEditor;
     };
 } // namespace ModernUI
 

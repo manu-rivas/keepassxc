@@ -18,7 +18,10 @@
 #include "DatabaseView.h"
 
 #include <QBoxLayout>
+#include <QCoreApplication>
 #include <QEvent>
+#include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
 #include <QSplitter>
@@ -49,6 +52,7 @@
 #endif
 #include "gui/entry/EditEntryWidget.h"
 #include "gui/entry/EntryView.h"
+#include "gui/group/EditGroupWidget.h"
 #include "gui/group/GroupView.h"
 
 namespace ModernUI
@@ -124,6 +128,14 @@ namespace ModernUI
                 m_splitter->hide();
                 layout->addWidget(quick);
                 // "More options" in the Qt Quick editor: the standard editor for the remaining settings
+                // "Advanced" in the Qt Quick group editor: the standard group editor (KeeShare, properties)
+                connect(quick->bridge(), &QuickBridge::groupMoreOptionsRequested, this, [this](Group* group) {
+                    if (group && m_dbWidget && m_dbWidget->groupView()) {
+                        m_allowClassicGroupEditor = true;
+                        m_dbWidget->groupView()->setCurrentGroup(group);
+                        m_dbWidget->switchToGroupEdit();
+                    }
+                });
                 connect(quick->bridge(), &QuickBridge::moreOptionsRequested, this, [this](Entry* entry) {
                     if (entry && m_dbWidget && m_entryView) {
                         m_allowClassicEditor = true;
@@ -191,9 +203,58 @@ namespace ModernUI
         return m_quickView;
     }
 
+    bool DatabaseView::interceptClassicGroupEditor()
+    {
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        auto groupEditor = qobject_cast<EditGroupWidget*>(
+            m_dbWidget->findChild<QWidget*>(QStringLiteral("editGroupWidget"), Qt::FindDirectChildrenOnly));
+        if (!m_quickView || !groupEditor) {
+            return false;
+        }
+        if (m_dbWidget->currentWidget() != groupEditor) {
+            if (m_dbWidget->currentMode() == DatabaseWidget::Mode::ViewMode) {
+                m_allowClassicGroupEditor = false;
+            }
+            return false;
+        }
+        if (m_allowClassicGroupEditor) {
+            return true; // "Advanced" explicitly asked for the standard group editor
+        }
+
+        // Redirect Edit/New/Clone group (toolbar, menus, shortcuts) to the Qt Quick group editor.
+        // EditGroupWidget does not expose the group it loaded: an edit is always of the current group
+        // (DatabaseWidget::switchToGroupEdit()), a new group has an empty name, a clone has its copied name.
+        const bool create =
+            groupEditor->headlineLabel()->text() == QCoreApplication::translate("EditGroupWidget", "Add group");
+        auto nameEdit = groupEditor->findChild<QLineEdit*>(QStringLiteral("editName"));
+        const bool clone = create && nameEdit && !nameEdit->text().isEmpty();
+        Group* current = m_dbWidget->currentGroup();
+        auto bridge = m_quickView->bridge();
+        groupEditor->clear();
+        if (clone) {
+            // Confirm the clone through the standard path (it is attached to its parent and selected), then
+            // edit it; cancelling the Qt Quick editor removes it again.
+            m_dbWidget->switchToMainView(true);
+            bridge->openGroupEditor(m_dbWidget->currentGroup(), true);
+        } else if (create) {
+            m_dbWidget->switchToMainView(false); // discards the pending new group
+            bridge->openGroupCreator(current);
+        } else {
+            m_dbWidget->switchToMainView(false);
+            bridge->openGroupEditor(current);
+        }
+        return true;
+#else
+        return false;
+#endif
+    }
+
     void DatabaseView::interceptClassicEditor()
     {
         if (!m_dbWidget) {
+            return;
+        }
+        if (interceptClassicGroupEditor()) {
             return;
         }
         auto classicEditor = qobject_cast<EditEntryWidget*>(

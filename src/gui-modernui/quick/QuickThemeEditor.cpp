@@ -415,6 +415,7 @@ namespace ModernUI
         , m_context(new QQmlContext(QuickDatabaseView::sharedEngine()->rootContext(), this))
     {
         setObjectName(QStringLiteral("modernQuickThemeEditor"));
+        QuickDatabaseView::acquireEngine();
         setWindowTitle(tr("Theme Editor"));
         setAttribute(Qt::WA_DeleteOnClose);
         resize(980, 700);
@@ -451,6 +452,11 @@ namespace ModernUI
     QuickThemeEditorDialog::~QuickThemeEditorDialog()
     {
         delete m_root.data();
+        delete m_quick;
+        m_quick = nullptr;
+        delete m_context;
+        m_context = nullptr;
+        QuickDatabaseView::releaseEngine();
     }
 
     QuickThemeEditorDialog* QuickThemeEditorDialog::open(QWidget* parent)

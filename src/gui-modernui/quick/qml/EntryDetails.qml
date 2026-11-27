@@ -38,7 +38,7 @@ Rectangle {
 
     EmptyState {
         anchors.fill: parent
-        visible: !kpxc.hasEntry && !editorLoader.active
+        visible: !kpxc.hasEntry && !editorLoader.active && !groupEditorLoader.active
         pal: panel.pal
         iconName: "key"
         title: qsTr("No entry selected")
@@ -65,6 +65,26 @@ Rectangle {
                 editorLoader.session = null
             }
         }
+        function onGroupEditorChanged() {
+            if (kpxc.groupEditor) {
+                groupEditorLoader.session = kpxc.groupEditor
+                groupEditorLoader.active = true
+            } else {
+                groupEditorLoader.active = false
+                groupEditorLoader.session = null
+            }
+        }
+    }
+    // Restoring a history item reloads the editor with that version's values
+    Connections {
+        target: editorLoader.session
+        ignoreUnknownSignals: true
+        function onLoaded() {
+            if (editorLoader.active) {
+                editorLoader.active = false
+                editorLoader.active = true
+            }
+        }
     }
     NumberAnimation { id: fadeIn; target: flick; property: "opacity"; from: 0.35; to: 1; duration: 160; easing.type: Easing.OutCubic }
 
@@ -80,10 +100,22 @@ Rectangle {
         }
     }
 
+    Loader {
+        id: groupEditorLoader
+        objectName: "modernQuickGroupEditorLoader"
+        property var session: null
+        anchors.fill: parent
+        z: 5
+        active: false
+        sourceComponent: Component {
+            GroupEditor { editor: groupEditorLoader.session }
+        }
+    }
+
     Flickable {
         id: flick
         anchors.fill: parent
-        visible: kpxc.hasEntry && !editorLoader.active
+        visible: kpxc.hasEntry && !editorLoader.active && !groupEditorLoader.active
         contentHeight: content.implicitHeight + 48
         clip: true
         boundsBehavior: Flickable.StopAtBounds

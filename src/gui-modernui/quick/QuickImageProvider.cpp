@@ -24,9 +24,11 @@
 #include "core/Database.h"
 #include "core/Entry.h"
 #include "core/Group.h"
+#include "core/Metadata.h"
 #include "core/Tools.h"
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/theme/Theme.h"
+#include "gui/DatabaseIcons.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/Icons.h"
 
@@ -73,7 +75,15 @@ namespace ModernUI
         const QSize target = sizeFor(requestedSize);
         QPixmap pixmap;
 
-        if (parts.size() >= 3 && parts[0] == QLatin1String("icon")) {
+        if (parts.size() == 2 && parts[0] == QLatin1String("dbicon")) {
+            bool ok = false;
+            const int number = parts[1].toInt(&ok);
+            if (ok && number >= 0 && number < databaseIcons()->count()) {
+                pixmap = databaseIcons()
+                             ->icon(number, IconSize::Large)
+                             .scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            }
+        } else if (parts.size() >= 3 && parts[0] == QLatin1String("icon")) {
             const QColor color(QLatin1Char('#') + parts[2]);
             pixmap = themedIcon(parts[1], color.isValid() ? color : QColor(Qt::black)).pixmap(target);
         } else if (parts.size() >= 3) {
@@ -87,6 +97,11 @@ namespace ModernUI
                                                target.width(),
                                                Theme::forPanel(ColorRole::List),
                                                1.0);
+                }
+            } else if (parts[0] == QLatin1String("customicon") && dbWidget && dbWidget->database()) {
+                if (dbWidget->database()->metadata()->hasCustomIcon(uuid)) {
+                    pixmap = Icons::customIconPixmap(dbWidget->database().data(), uuid, IconSize::Large)
+                                 .scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 }
             } else if (parts[0] == QLatin1String("group") && root) {
                 if (auto group = root->findGroupByUuid(uuid)) {
