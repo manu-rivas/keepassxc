@@ -579,7 +579,11 @@ namespace ModernUI
         m_preservedKeys.clear();
         if (source) {
             const auto attributes = source->attributes();
-            for (const auto& key : attributes->customKeys()) {
+            // customKeys() leaves out the passkey attributes; they must be preserved too
+            for (const auto& key : attributes->keys()) {
+                if (EntryAttributes::isDefaultAttribute(key)) {
+                    continue;
+                }
                 if (isPreservedKey(key)) {
                     m_preservedKeys << key;
                 } else {

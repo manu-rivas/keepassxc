@@ -39,6 +39,7 @@
 #include "core/Config.h"
 #include "core/Entry.h"
 #include "core/EntryAttachments.h"
+#include "core/EntryAttributes.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Totp.h"
@@ -102,6 +103,7 @@ private slots:
     void testModernEditorReplacesClassicEditor();
     void testModernEditorSavesWithHistory();
     void testModernEditorCreatesEntry();
+    void testModernEditorKeepsPasskey();
     void testModernEditorClosedOnLock();
     void testMoreOptionsOpensClassicEditor();
     void testMessageWidgetStyled();
@@ -557,6 +559,27 @@ void TestGuiModernUI::testModernEditorSavesWithHistory()
     QCOMPARE(entry->historyItems().count(), historyBefore + 1);
     QVERIFY(m_dbWidget->database()->isModified());
     QCOMPARE(m_dbWidget->currentSelectedEntry(), entry);
+}
+
+void TestGuiModernUI::testModernEditorKeepsPasskey()
+{
+    // Synthetic passkey attributes (not a real credential): saving the entry in the editor must keep them
+    selectEntry(QStringLiteral("Git Hosting"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry);
+    entry->attributes()->set(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY, QStringLiteral("example.com"));
+    entry->attributes()->set(EntryAttributes::KPEX_PASSKEY_PRIVATE_KEY_PEM, QStringLiteral("synthetic"), true);
+    QVERIFY(entry->hasPasskey());
+
+    m_dbWidget->switchToEntryEdit();
+    QApplication::processEvents();
+    auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor");
+    QVERIFY(editor);
+    editor->findChild<QLineEdit*>("modernTitleEdit")->setText(QStringLiteral("Git Hosting (passkey)"));
+    QVERIFY(editor->save());
+    QApplication::processEvents();
+    QVERIFY(entry->hasPasskey());
+    QCOMPARE(entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_PRIVATE_KEY_PEM), QStringLiteral("synthetic"));
 }
 
 void TestGuiModernUI::testModernEditorCreatesEntry()
