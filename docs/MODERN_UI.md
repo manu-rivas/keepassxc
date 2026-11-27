@@ -59,15 +59,16 @@ the Modern code is always compiled in and only activates when selected.
 
 ### Run it
 
-Use a throwaway configuration so your real settings are not touched, and open the demo database:
+Use a throwaway configuration so your real settings are not touched, and open a copy of the demo database
+(saving would otherwise rewrite the test fixture):
 
 ```sh
-mkdir -p /tmp/kpxc-modern
+mkdir -p /tmp/kpxc-modern && cp tests/data/ModernUIDemo.kdbx /tmp/kpxc-modern/demo.kdbx
 build-modernui/src/KeePassXC.app/Contents/MacOS/KeePassXC \
   --config /tmp/kpxc-modern/keepassxc.ini \
   --localconfig /tmp/kpxc-modern/keepassxc-local.ini \
   --ui=modern \
-  tests/data/ModernUIDemo.kdbx
+  /tmp/kpxc-modern/demo.kdbx
 ```
 
 On Linux the binary is `build-modernui/src/keepassxc`. Unlock the demo database with the password **`a`**.
@@ -162,11 +163,17 @@ Open **Appearance** from the bottom of the sidebar. Every change applies immedia
 | Area colors | Background of the top bar, sidebar, entry list, details and cards, separately for light and dark |
 | Palettes | Default, Sand, Mist, Dark sidebar, Forest |
 | Custom theme | A local `.qss` file (≤ 256 KB) added on top of the Modern sheet; it can use the color tokens |
+| Theme files | *Import Theme…* / *Export Theme…*: share all of the above (except the `.qss`) as a `.kpxctheme` file |
 
 Only backgrounds are chosen by the user. For each customized area, text, border, hover, selection, status
 and accent colors are derived from the background and adjusted until they reach WCAG contrast (≥ 4.5:1).
 In the Colors tab, choosing the other mode previews it; your theme setting is restored when the panel
 closes.
+
+Theme files (`.kpxctheme`) are small JSON files with colors and layout settings only (≤ 64 KiB, `#rrggbb`
+colors, fixed option names). They never contain database data or a style sheet, and nothing in them is
+executed. In the experimental Qt Quick mode, *Appearance* opens a full theme editor with a palette
+generator, a live preview and a contrast report. See [MODERN_UI_QML.md](MODERN_UI_QML.md#theme-editor-and-theme-files).
 
 ### Examples
 
@@ -376,8 +383,8 @@ restyle; accent and area-color contrast; custom `.qss` handling; and light/dark 
 - **The unlock screen is styled, not rebuilt,** on purpose, because it is the authentication flow.
 - **Forcing Light while macOS is in dark mode leaves the native title bar and menus dark.** This is existing
   upstream behavior.
-- **Qt Quick:** an experimental Qt Quick rendering of the main view exists on `feature/modern-ui-qml`.
-  [MODERN_UI_QML.md](MODERN_UI_QML.md) has the migration plan.
+- **Qt Quick:** an experimental Qt Quick rendering of the main view, the entry editor and a theme editor
+  exists on `feature/modern-ui-qml`. [MODERN_UI_QML.md](MODERN_UI_QML.md) has the migration plan.
 
 ---
 

@@ -16,6 +16,18 @@ security properties. The first step is already implemented on the branch `featur
 
 ![Copy feedback in the Qt Quick view](screenshots/quick-toast-dark.png)
 
+**Entry editor** (1Password / Proton Pass style, in the details column):
+
+| Light | Dark |
+|---|---|
+| ![Qt Quick entry editor, light](screenshots/quick-editor-light.png) | ![Qt Quick entry editor, dark](screenshots/quick-editor-dark.png) |
+
+**Theme editor** (palettes, generator, accent, per-area colors, contrast check, theme files):
+
+| Light | Dark |
+|---|---|
+| ![Theme editor, light](screenshots/quick-theme-editor-light.png) | ![Theme editor, dark](screenshots/quick-theme-editor-dark.png) |
+
 ---
 
 ## Contents
@@ -29,7 +41,7 @@ security properties. The first step is already implemented on the branch `featur
 7. [Dependencies and packaging](#7-dependencies-and-packaging)
 8. [Testing](#8-testing)
 9. [Risks and open questions](#9-risks-and-open-questions)
-10. [What phase Q1 changes in existing files](#10-what-phase-q1-changes-in-existing-files)
+10. [What the Qt Quick phases change in existing files](#10-what-the-qt-quick-phases-change-in-existing-files)
 
 ---
 
@@ -51,6 +63,7 @@ security properties. The first step is already implemented on the branch `featur
 - No change to crypto, KDF, KDBX, authentication, secure memory, YubiKey, browser protocol, password
   generator, TOTP or passkey code.
 - No QML in the unlock flow until maintainers approve it (phase Q4).
+- No QML or JavaScript loaded from user files. Theme files are data only (section 5).
 - No big-bang rewrite: the 72 `.ui` files and ~60 widget classes stay until each one has a reviewed
   replacement.
 
@@ -66,22 +79,37 @@ cmake -S . -B build-quick -G Ninja \
   -DKPXC_FEATURE_MODERNUI_QUICK=ON
 ninja -C build-quick
 
-# Throwaway config; opens the Qt Quick view for this launch only
+# Throwaway config and a copy of the demo database (saving would otherwise rewrite the test fixture);
+# opens the Qt Quick view for this launch only
+mkdir -p /tmp/kpxc-dev && cp tests/data/ModernUIDemo.kdbx /tmp/kpxc-dev/demo.kdbx
 build-quick/src/KeePassXC.app/Contents/MacOS/KeePassXC \
   --config /tmp/kpxc-dev/keepassxc.ini --localconfig /tmp/kpxc-dev/keepassxc-local.ini \
-  --ui=modern-quick tests/data/ModernUIDemo.kdbx
+  --ui=modern-quick /tmp/kpxc-dev/demo.kdbx
 ```
 
 It can also be chosen in *Settings → General → Interface style → Modern, Qt Quick (experimental)*. That
 entry exists only in builds with the option. A stored `modern-quick` preference read by a build without it
 falls back to Classic.
 
-What works in phase Q1: sidebar (database name, lock, All Entries, reports, group tree, tags and saved
-searches, settings), entry list (avatars, secondary line, TOTP/attachment badges, hover copy, keyboard
-navigation, empty states), entry details (username, masked password with optional reveal, URL, live TOTP
-with countdown ring, notes, tags, metadata, expiry warning), copy toast with "Clear now", light/dark,
-accent, density, corners and per-panel colors from the Appearance panel. Editing opens the standard entry
-editor.
+What works now:
+
+- **Sidebar:** database name, lock, All Entries, reports, group tree, tags and saved searches, settings.
+  Group expansion is stored in the database (`Group::isExpanded`), like the Classic tree. Right-click opens
+  the standard group menu. Entries can be dragged onto a group (hold Alt to copy).
+- **Entry list:** avatars, secondary line, TOTP/attachment badges, hover copy and empty states. Keyboard:
+  Up/Down, Home/End, Page Up/Down, Return to edit, and type-ahead (type the start of a title). Right-click
+  opens the standard entry menu, double-click edits. A focus ring is shown when the keyboard is used.
+- **Entry details:** username, masked password with optional reveal, URL, live TOTP with countdown ring,
+  notes, tags, metadata and expiry warning. A short fade plays when the selection changes.
+- **Entry editor** (new and edit), in the details column: big title with avatar, then cards for login
+  (username, password with reveal, generator and strength meter), website, custom fields (add, rename,
+  protect, reveal, remove), notes, tags (chips with suggestions) and expiry (switch, date, 1/3/6/12-month
+  presets). Escape cancels, Ctrl+Return saves. *More options…* saves and opens the standard editor for
+  auto-type, browser integration, attachments, icon and history.
+- **Theme editor** (*Appearance* in the sidebar): start from a palette, generate light and dark palettes
+  from any color, choose the accent, fine-tune each area, adjust density, corners, avatars and the second
+  line, see a live contrast report, and import/export `.kpxctheme` files.
+- Copy toast with "Clear now", light/dark, and one QML engine shared by all open database tabs.
 
 ---
 
@@ -136,12 +164,27 @@ same `DatabaseWidget` stack.
 | `tagModel` | The existing `TagModel`. |
 | Selected-entry properties | Title, username, URL, notes (empty when *Hide notes* is set), tags, expiry, modification time, attachment count, `entryHasPassword`, `entryHasTotp`, `totpPeriod`. |
 | Invokable requests | `selectEntry`, `editEntry`, `copyUsername`, `copyPassword`, `copyUrl`, `copyTotp`, `openUrl`, `newEntry`, `newGroup`, `lock`, `showAllEntries`, `clearSearch`, `activateTag`, `openReports`, `openDatabaseSettings`, `openAppearance`, `openSettings`, `clearClipboard`. Each one calls the existing `DatabaseWidget` slot or `QAction`, so confirmations, clipboard timeout, auto-save and locking are upstream's. |
+| Interaction requests | `showEntryContextMenu(row)` / `showGroupContextMenu(index)` select the item and emit the existing `DatabaseWidget::entryContextMenuRequested` / `groupContextMenuRequested` signals, so `MainWindow` shows its usual menus. `isGroupExpanded` / `setGroupExpanded` use `Group::isExpanded`. `moveEntryToGroup(row, group, copy)` passes the entry model's own MIME data to `GroupModel::dropMimeData`, the same path as a drag in the Classic view. `findRow(prefix, from)` backs type-ahead. |
+| `editor` | The open `QuickEntryEditor` session, or null. See below. |
 | `clipboardCountdown(percentage, message)` | Relay of `Clipboard::updateCountdown` (status text only). |
 
 **Selection is shared, not copied.** The QML list's `currentIndex` is bound to `kpxc.currentRow`, which reads
 the Classic `EntryView`'s current entry. Clicking calls `selectEntry(row)`, which sets the `EntryView`'s
 current entry. Toolbar actions, shortcuts, auto-type and browser integration therefore keep working on the
 same selection.
+
+**Entry editor.** `QuickBridge::openEditor(entry)` / `openCreator(group)` create a `QuickEntryEditor` session.
+`DatabaseView` redirects the standard edit and new-entry actions there in `modern-quick` mode, so toolbar,
+menu and shortcut all open the QML editor. The session exposes the non-secret fields as constant
+properties. Saving follows `EditEntryWidget::commitEntry()`: `beginUpdate()`/`endUpdate()` on an existing
+entry (history item and modification time handled by `Entry`), or a new `Entry` with a fresh UUID, the
+group's icon and `setGroup()`. Custom attributes owned by other features (TOTP settings, passkey data) are
+preserved. Changing selection with unsaved edits asks to discard. Locking or replacing the database closes
+the editor without saving.
+
+**One engine.** All tabs share one `QQmlEngine`, with the `theme` and the image provider registered once.
+Each tab gets its own child context (`kpxc`) and an image key, so `avatar/<key>/…` and `group/<key>/…`
+URLs from different databases never collide.
 
 **Design tokens.** `QuickTheme` (context property `theme`) builds typed palettes (`theme.main`,
 `theme.sidebar`, `theme.list`, `theme.details`) from `Theme::current()` and `Theme::forPanel()`, plus
@@ -169,10 +212,21 @@ These rules apply to every phase. They are enforced by code structure and checke
 scene, plus the bridge, with the password masked **and revealed**, and fails if the password or the current
 TOTP code appears anywhere. It also asserts that `secretValue` is not in the bridge's meta-object.
 
-**What a later phase must decide (not done yet).** Editing a password in QML means a `TextInput` holds the
-value, like `QLineEdit` does today. The plan is a dedicated C++ item for secret input (masked, no
-`text` binding, no undo history, cleared on lock, committed through one bridge call on save). It still
-needs maintainer review before it is written (phase Q2).
+**Editing secrets (phase Q2, needs maintainer review).** In the editor the password and protected field
+values must live in an input item, as they live in a `QLineEdit` in the Widgets editors. The editor keeps them
+**only** there:
+
+| Rule | How |
+|---|---|
+| C++ writes the value straight into the input | `QuickEntryEditor::fillPassword(item)` / `fillField(index, item)` set the item's `text` from C++. The session object has no password or value property. |
+| C++ reads it back on save | `save(form)` receives the *input items* and reads their `text` in C++. QML never copies the value into another property, binding or model. |
+| Masked by default, OS hints set | `echoMode: TextInput.Password` until the eye button is pressed. `inputMethodHints` include `ImhSensitiveData` and `ImhNoPredictiveText`, so macOS does not offer predictions or store the text. |
+| Destroyed when editing ends | The editor is created by a `Loader`. Save, cancel, lock or database replacement deactivate it before the session is released, so the inputs are destroyed. |
+| Generator and strength are upstream's | *Generate* opens `PasswordGeneratorWidget::popupGenerator()` and writes the result into the input from C++. Strength uses `PasswordHealth`. |
+
+`testEditorSecretsOnlyInInputs` checks that the password is in the masked input and in no other property of
+the bridge, the session or any other item of the scene. A dedicated C++ secret-input item (no undo history,
+explicit wipe) is still an option if maintainers prefer it over `TextInput`.
 
 ---
 
@@ -187,10 +241,37 @@ the indicator, and some upstream delegates are replaced on resize. In QML:
   native-style interaction (Qt Quick Controls *Basic* is used as a neutral base).
 - **Panels get their own palette.** `theme.sidebar`, `theme.list` and `theme.details` replace the per-panel
   style sheets.
-- **Next step (Q3):** turn the components into a small custom Controls style (`Button`, `TextField`,
+- **Next step:** turn the components into a small custom Controls style (`Button`, `TextField`,
   `CheckBox`, `ComboBox`, `ScrollBar`, `Menu`, …) so new screens get the look for free.
-- **User style sheets do not apply to QML.** The Appearance panel's custom QSS file would be replaced by an
-  optional token override file (colors, radii, density) with the same local-file and size limits.
+- **User style sheets do not apply to QML.** Themes replace them (below). The custom QSS file still works
+  for the Widgets parts.
+
+### Theme editor and theme files
+
+`QuickThemeEditorDialog` hosts `ThemeEditor.qml` on the shared engine with one context object,
+`themeEditor` (`QuickThemeEditor`). Every change is saved through `Appearance` and applies at once to the
+Widgets and Qt Quick views. `Theme` enforces WCAG contrast for any background, so text and warnings stay
+readable whatever colors are picked. The editor shows the measured ratios. The generator
+(`Appearance::generatePanelColors(tint, intensity)`) builds matching light and dark backgrounds for every area
+from one color. The *Light/Dark* switch previews the other mode while the editor is open and restores the
+application theme on close.
+
+A theme file (`.kpxctheme`) is JSON:
+
+```json
+{
+  "format": "keepassxc-modern-theme", "version": 1, "name": "Ocean",
+  "accent": "blue", "density": "comfortable", "corners": "round", "avatars": "initials", "secondaryLine": true,
+  "light": { "topbar": "#f4f7fb", "sidebar": "#eef3f9", "list": "#ffffff", "details": "#fbfcfe", "cards": "#ffffff" },
+  "dark":  { "topbar": "#141a22", "sidebar": "#18202a", "list": "#121820", "details": "#151c25", "cards": "#1c2530" }
+}
+```
+
+It is **data only**: at most 64 KiB; colors must be `#rrggbb`; accent, density, corners and avatars come
+from fixed lists (anything else falls back to the default); the name is one line of at most 64 characters;
+unknown keys are ignored. A theme never sets or contains the custom style sheet, never contains database
+data, and no QML or JavaScript is ever loaded from a file. Import and export are also in the Widgets
+Appearance panel.
 
 ---
 
@@ -203,8 +284,8 @@ The sizes are rough relative estimates, not commitments.
 |---|---|---|---|---|
 | **Q0** | Build option, `modern-quick` mode, bridge skeleton | No | Default builds unchanged; selection tests | S, **done** |
 | **Q1** | Three-column view: navigation, list, details, copy, TOTP display, toast, theme | Display of secrets (handled by `SecretText`) | Shared selection, no secret reachable from QML, renders in light/dark | M, **done** |
-| **Q2** | Entry editor in QML: General, Fields, Attachments, Icon (same commit logic as the Widgets Modern editor) | **Yes**: password input | Secret input item reviewed; history item on save; preserved TOTP/passkey keys; discard on lock | L |
-| **Q3** | Custom Controls style; generator popup, Appearance panel, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M |
+| **Q2** | Entry editor in QML: login, website, custom fields, notes, tags, expiry (same commit logic as the Widgets Modern editor). Attachments, icon, auto-type and history through *More options…* | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
+| **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine. Still to do: custom Controls style, generator popup, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **partly done** |
 | **Q4** | Unlock screen | **Yes**: authentication, key file, YubiKey, Touch ID | Explicit maintainer approval; same `DatabaseOpenWidget` logic behind a bridge | M |
 | **Q5** | Top bar and tabs, search field, settings, database settings, reports | Settings pages touch security options | Feature parity with the pages they replace | XL |
 | **Q6** | Window shell: `QQuickWindow` instead of `QMainWindow`, native menu bar, tray, dialogs | Window capture protection, auto-type focus | Classic still available. Decide whether Widgets can be dropped from the Modern build | XL |
@@ -219,9 +300,10 @@ Classic itself is also moved. That is a project decision for the maintainers, no
 - **New Qt modules** (only with the option): `Qml`, `Quick`, `QuickControls2`, `QuickWidgets`. Qt 6.5 or newer
   is required (QML `TreeView`), checked at configure time. Homebrew Qt 6.12 provides all of them.
 - **No new third-party dependencies.**
-- **macOS bundle:** `macdeployqt` must be given `-qmldir=src/gui-modernui/quick/qml` so the QML imports are
-  deployed. `utils/modernui/build-macos.sh` does not do this yet. The bundle size impact has not been
-  measured.
+- **macOS bundle:** `cmake/KPXCMacDeployHelpers.cmake` passes `-qmldir=src/gui-modernui/quick/qml` to
+  `macdeployqt` when the option is on, so the QML imports are deployed. A release bundle with the option
+  has not been built yet and the size impact has not been measured.
+- **Translations:** `release-tool.py i18n lupdate` now scans `.qml` files too.
 - **Linux/Windows:** not built or tested yet. Distributions would need the Qt Quick packages only when they
   enable the option.
 
@@ -241,18 +323,25 @@ KPXC_MODERNUI_SCREENSHOT_DIR=/tmp/shots ./build-quick/tests/gui/testguimodernqui
 shared both ways; a real mouse click on a QML row selects the entry; group selection is shared through the
 same selection model; no secret is reachable from QML (masked and revealed); the password is masked by
 default and re-masked on selection change; the toast follows the clipboard countdown; locking clears the
-details; theme changes reach QML.
+details; theme changes reach QML. The entry editor opens for edit and for new entries, cancel asks only when
+modified, save updates the entry with a history item and keeps the TOTP settings, new entries are created
+in the current group with expiry, invalid custom fields and dates are rejected, secrets live only in the
+masked input, and locking closes the editor. It also covers context-menu requests, persisted group expansion,
+copy and move to another group, type-ahead and Home/End/Down keys, two tabs sharing one engine, theme file
+round-trip and rejection of invalid or oversized files, readable contrast for generated palettes in light
+and dark, and the theme editor dialog.
 
-Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 12/12, `testinterfacemode`
-13/13, and `ctest` 48/48 with the option on (excluding `testgui`/`testguibrowser`, as in the main guide).
-The default build (option off) still builds and passes `testinterfacemode` and `testguimodernui`.
+Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 27/27 and `ctest` 48/48 with
+the option on (excluding `testgui`/`testguibrowser`, as in the main guide). The default build (option off)
+still builds and passes `testinterfacemode` and `testguimodernui`.
 
 ---
 
 ## 9. Risks and open questions
 
-- **Secret input in QML (Q2).** Is a dedicated C++ input item acceptable to maintainers, or should password
-  fields stay Widgets inside a QML scene?
+- **Secret input in QML (Q2).** The editor uses a masked `TextInput` filled and read from C++ (section 4). Is
+  that acceptable to maintainers, or do they want a dedicated C++ input item, or Widgets password fields
+  inside the QML scene?
 - **Accessibility.** Qt Quick accessibility on macOS is good but different from Widgets. Every screen needs a
   VoiceOver pass before it replaces a Widgets screen.
 - **Rendering backend.** `QQuickWidget` renders through an offscreen RHI target. It works on Apple Silicon
@@ -261,11 +350,11 @@ The default build (option off) still builds and passes `testinterfacemode` and `
   carry it over to a `QQuickWindow`.
 - **Two Modern implementations during the transition.** Both use the same tokens and bridge-style models, but
   the Widgets Modern UI should be frozen once a surface has a reviewed QML replacement.
-- **Translations.** QML strings use `qsTr()`; `lupdate` must be run on `src/gui-modernui/quick/qml` as well.
+- **Translations.** QML strings use `qsTr()`. `release-tool.py` now passes `.qml` to `lupdate`.
 
 ---
 
-## 10. What phase Q1 changes in existing files
+## 10. What the Qt Quick phases change in existing files
 
 All Qt Quick code lives in `src/gui-modernui/quick/` (C++) and `src/gui-modernui/quick/qml/` (QML). Changes
 outside it:
@@ -278,7 +367,11 @@ outside it:
 | `src/gui/DatabaseWidget.cpp`, `src/gui/MainWindow.cpp` | Existing Modern hooks test `ModernUI::isModern(currentMode())` instead of `== Modern` |
 | `src/main.cpp` | `--ui` help and error text mention `modern-quick` |
 | `tests/gui/CMakeLists.txt` | `testguimodernquick` target when ON |
+| `cmake/KPXCMacDeployHelpers.cmake` | `-qmldir` for `macdeployqt` when ON |
+| `release-tool.py` | `lupdate` also scans `.qml` |
 
 Inside the Modern UI: `InterfaceMode` gains `ModernQuick` (`"modern-quick"`, only valid when built in),
 `isModern()` and `isQuickAvailable()`; the interface selector lists it when available; `DatabaseView` hosts
-the Qt Quick view, uses the standard editor in that mode and forwards theme changes.
+the Qt Quick view, sends edit/new to the QML editor in that mode and forwards theme changes. `Appearance`
+gains theme files and the palette generator, `Theme` gains `contrastRatio()`, `ThemeFiles` adds the
+import/export dialogs, and the Widgets Appearance panel gets *Import Theme…* / *Export Theme…*.
