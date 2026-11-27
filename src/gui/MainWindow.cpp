@@ -41,6 +41,8 @@
 #include "core/InactivityTimer.h"
 #include "core/Resources.h"
 #include "core/Tools.h"
+#include "gui-modernui/InterfaceMode.h"
+#include "gui-modernui/views/MainWindowChrome.h"
 #include "gui/AboutDialog.h"
 #include "gui/ActionCollection.h"
 #include "gui/Icons.h"
@@ -1685,6 +1687,11 @@ void MainWindow::applySettingsChanges()
     updateTrayIcon();
 
     kpxcApp->applyFontSize();
+
+    // Modern UI: Modern toolbar and tab bar presentation
+    if (ModernUI::currentMode() == ModernUI::InterfaceMode::Modern) {
+        ModernUI::MainWindowChrome::apply(m_ui->toolBar, m_ui->tabWidget);
+    }
 }
 
 void MainWindow::setAllowScreenCapture(bool state)

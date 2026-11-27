@@ -36,6 +36,8 @@
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
+#include "gui-modernui/InterfaceMode.h"
+#include "gui-modernui/views/DatabaseView.h"
 #include "gui/Clipboard.h"
 #include "gui/CloneDialog.h"
 #include "gui/DatabaseOpenDialog.h"
@@ -223,6 +225,11 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     connect(this, SIGNAL(requestGlobalAutoType(const QString&)), parent, SLOT(performGlobalAutoType(const QString&)));
     connect(config(), &Config::changed, this, &DatabaseWidget::onConfigChanged);
     // clang-format on
+
+    // Modern UI: present the view page with the Modern three-column layout
+    if (ModernUI::currentMode() == ModernUI::InterfaceMode::Modern) {
+        ModernUI::DatabaseView::install(this, hbox, m_mainSplitter, m_groupView, m_tagView, m_entryView);
+    }
 
     connectDatabaseSignals();
 
