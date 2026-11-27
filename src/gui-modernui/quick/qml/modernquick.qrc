@@ -19,6 +19,7 @@
         <file>Segmented.qml</file>
         <file>Sidebar.qml</file>
         <file>TagEditor.qml</file>
+        <file>TagChip.qml</file>
         <file>TextButton.qml</file>
         <file>AppearancePage.qml</file>
         <file>ThemePreview.qml</file>

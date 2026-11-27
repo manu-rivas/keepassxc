@@ -75,6 +75,8 @@ namespace ModernUI
         Q_PROPERTY(QString entryUrl READ entryUrl NOTIFY currentChanged)
         Q_PROPERTY(QString entryNotes READ entryNotes NOTIFY currentChanged)
         Q_PROPERTY(QStringList entryTags READ entryTags NOTIFY currentChanged)
+        // Colors chosen for tags {tag: "#rrggbb"} (database custom data KPXC_MODERNUI_TAG_COLORS)
+        Q_PROPERTY(QVariantMap tagColors READ tagColors NOTIFY databaseChanged)
         Q_PROPERTY(QString entryExpiry READ entryExpiry NOTIFY currentChanged)
         Q_PROPERTY(bool entryExpired READ entryExpired NOTIFY currentChanged)
         Q_PROPERTY(QString entryModified READ entryModified NOTIFY currentChanged)
@@ -126,6 +128,7 @@ namespace ModernUI
         QString entryUrl() const;
         QString entryNotes() const;
         QStringList entryTags() const;
+        QVariantMap tagColors() const;
         QString entryExpiry() const;
         bool entryExpired() const;
         QString entryModified() const;
@@ -180,6 +183,14 @@ namespace ModernUI
         Q_INVOKABLE void closePage();
         // Saved-search rows that duplicate the navigation ("All Entries", "Clear Search") are hidden.
         Q_INVOKABLE bool isRedundantTag(int row) const;
+        // Kind of a row of the tag model: "tag" | "search" (saved search) | "default"
+        Q_INVOKABLE QString tagKind(int row) const;
+        // "" removes the color; only tags used in the database and "#rrggbb" colors are stored
+        Q_INVOKABLE void setTagColor(const QString& tag, const QString& color);
+        // Native color dialog; returns "" when cancelled
+        Q_INVOKABLE QString pickTagColor(const QString& tag, const QString& current);
+        // As TagView's context menu: removes a tag from every entry (after confirmation) or a saved search
+        Q_INVOKABLE void removeTagRow(int row);
         // Image provider id of a group's icon ("group/<uuid>")
         Q_INVOKABLE QString groupIcon(const QModelIndex& index) const;
         // Clears the clipboard now (same as the clipboard timeout expiring)

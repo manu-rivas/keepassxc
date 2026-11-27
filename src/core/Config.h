@@ -115,6 +115,8 @@ public:
         GUI_ModernCustomStyleSheet,
         GUI_ModernColorsLight,
         GUI_ModernColorsDark,
+        GUI_ModernTagStyle,
+        GUI_ModernTagTint,
         GUI_CheckForUpdates,
         GUI_CheckForUpdatesIncludeBetas,
         GUI_SearchWaitForEnter,

@@ -87,6 +87,12 @@ KeeShare, Shortcuts):
 |---|---|---|
 | ![Appearance](screenshots/quick-appearance-light.png) | ![Appearance, themes](screenshots/quick-appearance-2-dark.png) | ![Appearance, customize colors](screenshots/quick-appearance-3-light.png) |
 
+**Tag colors** (right-click a tag in the sidebar):
+
+| Light | Dark |
+|---|---|
+| ![Tag colors](screenshots/quick-tags-light.png) | ![Tag colors, dark](screenshots/quick-tags-dark.png) |
+
 ---
 
 ## Contents
@@ -178,8 +184,15 @@ What works now:
   that include it, opens the standard editor.
 - **Appearance** (sidebar, a page of the main window): live preview, System/Light/Dark mode, theme cards
   drawn in each palette's colors, accent, density, corners, entry icons and the second line; under
-  *Customize colors* the palette generator, per-area colors and a live contrast report; import/export of
-  `.kpxctheme` files.
+  *Customize colors* the palette generator, per-area colors and a live contrast report; the tag chip style
+  (subtle, filled or outline; gray or accent for tags without a color); import/export of `.kpxctheme` files.
+- **Tag colors:** right-click a tag in the sidebar to give it a color (swatches or any color) or to remove it
+  (*Remove Tag* / *Remove Search*, with the standard confirmation). Chips in the details and the editor and
+  the sidebar icon use it, with the text kept readable. The colors are stored in the database's metadata
+  custom data (`KPXC_MODERNUI_TAG_COLORS`, a JSON object of tag → `#rrggbb`, validated and size-limited when
+  read), so they travel with the database; other clients keep the entry and ignore it, and KDBX 3 supports it
+  (no format upgrade). The chip style is an application setting (`GUI/ModernTagStyle`, `GUI/ModernTagTint`)
+  and part of theme files.
 - **Top bar:** open, save, lock, password generator (opens in a small window), search field with the search
   options and help, New Entry, and one tab per open database.
 - **Reports** (sidebar): health check, statistics, passkeys and browser statistics, with row actions.

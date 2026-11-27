@@ -48,6 +48,21 @@ namespace ModernUI
         Icons
     };
 
+    /// Look of tag chips: tinted background, solid color, or outline only
+    enum class TagStyle
+    {
+        Subtle,
+        Filled,
+        Outline
+    };
+
+    /// Color of tags that have no color of their own
+    enum class TagTint
+    {
+        Neutral,
+        Accent
+    };
+
     /// Areas whose background color the user can choose (Appearance panel, "Colors").
     enum class ColorRole
     {
@@ -145,7 +160,7 @@ namespace ModernUI
 
         /**
          * Theme files (".kpxctheme"): a JSON snapshot of this appearance (accent, panel colors for light and
-         * dark, density, corners, avatar style, secondary line) plus a display name. Data only: colors must
+         * dark, density, corners, avatar style, secondary line, tag style) plus a display name. Data only: colors must
          * be "#rrggbb", names come from fixed lists, unknown keys are ignored, at most MaxThemeFileSize bytes.
          * A theme never sets the custom style sheet; the current one is kept. Text contrast is enforced by
          * Theme for any panel color, so a theme cannot hide text or warnings.
@@ -167,6 +182,8 @@ namespace ModernUI
         Corners corners = Corners::Default;
         AvatarStyle avatarStyle = AvatarStyle::Initials;
         bool showSecondaryLine = true;
+        TagStyle tagStyle = TagStyle::Subtle;
+        TagTint tagTint = TagTint::Neutral;
         QString customStyleSheet;
         ColorMap colorsLight;
         ColorMap colorsDark;

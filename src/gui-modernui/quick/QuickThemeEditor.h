@@ -52,6 +52,8 @@ namespace ModernUI
         Q_PROPERTY(QString corners READ corners NOTIFY changed)
         Q_PROPERTY(QString avatarStyle READ avatarStyle NOTIFY changed)
         Q_PROPERTY(bool secondaryLine READ secondaryLine NOTIFY changed)
+        Q_PROPERTY(QString tagStyle READ tagStyle NOTIFY changed)
+        Q_PROPERTY(QString tagTint READ tagTint NOTIFY changed)
         Q_PROPERTY(bool editingDark READ editingDark NOTIFY changed)
         Q_PROPERTY(QString mode READ mode NOTIFY changed)
         Q_PROPERTY(QString themeName READ themeName WRITE setThemeName NOTIFY themeNameChanged)
@@ -73,6 +75,8 @@ namespace ModernUI
         QString corners() const;
         QString avatarStyle() const;
         bool secondaryLine() const;
+        QString tagStyle() const;
+        QString tagTint() const;
         bool editingDark() const;
         QString mode() const;
         QString themeName() const;
@@ -89,6 +93,8 @@ namespace ModernUI
         Q_INVOKABLE void setCorners(const QString& corners);
         Q_INVOKABLE void setAvatarStyle(const QString& style);
         Q_INVOKABLE void setSecondaryLine(bool show);
+        Q_INVOKABLE void setTagStyle(const QString& style);
+        Q_INVOKABLE void setTagTint(const QString& tint);
         Q_INVOKABLE void setMode(const QString& mode);
         // Native color dialog; returns an invalid color when cancelled
         Q_INVOKABLE QColor pickColor(const QColor& initial, const QString& title);

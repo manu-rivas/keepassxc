@@ -33,33 +33,13 @@ ColumnLayout {
         spacing: 6
         Repeater {
             model: editor.tags
-            delegate: Rectangle {
+            delegate: TagChip {
                 required property string modelData
                 required property int index
-                radius: height / 2
-                implicitHeight: 26
-                implicitWidth: chipRow.implicitWidth + 16
-                color: Qt.rgba(editor.pal.accent.r, editor.pal.accent.g, editor.pal.accent.b, editor.pal.dark ? 0.18 : 0.10)
-                Row {
-                    id: chipRow
-                    anchors.centerIn: parent
-                    spacing: 4
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData
-                        font: theme.captionFont
-                        color: editor.pal.accent
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "×"
-                        font.pixelSize: 14
-                        color: editor.pal.accent
-                        Accessible.role: Accessible.Button
-                        Accessible.name: qsTr("Remove tag %1").arg(modelData)
-                        TapHandler { onTapped: editor.removeTag(index) }
-                    }
-                }
+                text: modelData
+                pal: editor.pal
+                removable: true
+                onRemoveClicked: editor.removeTag(index)
             }
         }
         PlainInput {

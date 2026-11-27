@@ -135,6 +135,8 @@ static const QHash<Config::ConfigKey, ConfigDirective> configStrings = {
     {Config::GUI_ModernCustomStyleSheet, {QS("GUI/ModernCustomStyleSheet"), Local, {}}},
     {Config::GUI_ModernColorsLight, {QS("GUI/ModernColorsLight"), Roaming, {}}},
     {Config::GUI_ModernColorsDark, {QS("GUI/ModernColorsDark"), Roaming, {}}},
+    {Config::GUI_ModernTagStyle, {QS("GUI/ModernTagStyle"), Roaming, QS("subtle")}},
+    {Config::GUI_ModernTagTint, {QS("GUI/ModernTagTint"), Roaming, QS("neutral")}},
     {Config::GUI_CheckForUpdates, {QS("GUI/CheckForUpdates"), Roaming, true}},
     {Config::GUI_CheckForUpdatesNextCheck, {QS("GUI/CheckForUpdatesNextCheck"), Local, 0}},
     {Config::GUI_CheckForUpdatesIncludeBetas, {QS("GUI/CheckForUpdatesIncludeBetas"), Roaming, false}},

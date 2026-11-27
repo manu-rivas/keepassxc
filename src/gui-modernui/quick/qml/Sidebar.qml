@@ -228,14 +228,23 @@ Rectangle {
             model: kpxc.tagModel
             boundsBehavior: Flickable.StopAtBounds
             delegate: NavItem {
+                id: tagRow
                 required property int index
                 required property var model
+                objectName: "modernQuickTag_" + index
                 width: tags.width
                 visible: !kpxc.isRedundantTag(index)
                 height: visible ? implicitHeight : 0
                 iconName: "tag"
                 text: model.display
+                iconColor: kpxc.tagColors[model.display] || ""
                 onClicked: kpxc.activateTag(index)
+                // Right click: color and removal (tags), removal (saved searches)
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: (point) => tagMenu.openFor(tagRow.index, tagRow.model.display, tagRow,
+                                                         point.position)
+                }
             }
         }
 
@@ -269,6 +278,135 @@ Rectangle {
             text: qsTr("Settings")
             selected: kpxc.page === "settings"
             onClicked: kpxc.openSettings()
+        }
+    }
+
+    // Tag menu: a color for the tag (kept in the database) and the standard removal
+    Popup {
+        id: tagMenu
+        objectName: "modernQuickTagMenu"
+        property int row: -1
+        property string tag
+        property string kind
+        readonly property var colors: ["#e5484d", "#f76b15", "#ffc53d", "#46a758", "#12a594", "#0090ff",
+                                       "#3e63dd", "#8e4ec6", "#d6409f", "#8d8d86"]
+        function openFor(row, tag, item, position) {
+            tagMenu.row = row
+            tagMenu.tag = tag
+            tagMenu.kind = kpxc.tagKind(row)
+            if (tagMenu.kind === "default")
+                return
+            const at = item.mapToItem(tagMenu.parent, position.x, position.y)
+            tagMenu.x = Math.min(at.x, tagMenu.parent.width - tagMenu.width - 8)
+            tagMenu.y = Math.min(at.y, tagMenu.parent.height - tagMenu.implicitHeight - 8)
+            tagMenu.open()
+        }
+        function pick(color) {
+            kpxc.setTagColor(tagMenu.tag, color)
+            tagMenu.close()
+        }
+        // The height is only final once the content is laid out: keep the menu inside the window
+        function clamp() {
+            if (tagMenu.visible && tagMenu.parent)
+                tagMenu.y = Math.max(8, Math.min(tagMenu.y, tagMenu.parent.height - tagMenu.height - 8))
+        }
+        onOpened: clamp()
+        onHeightChanged: clamp()
+        parent: Overlay.overlay
+        width: 236
+        padding: 12
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle {
+            radius: theme.radiusLg + 2
+            color: theme.main.surface
+            border.width: 1
+            border.color: theme.main.border
+        }
+        contentItem: Column {
+            spacing: 10
+            Text {
+                width: parent.width
+                text: tagMenu.tag
+                font: theme.bodyStrongFont
+                color: theme.main.textPrimary
+                elide: Text.ElideRight
+            }
+            Column {
+                visible: tagMenu.kind === "tag"
+                width: parent.width
+                spacing: 8
+                Text { text: qsTr("Color"); font: theme.captionFont; color: theme.main.textSecondary }
+                Grid {
+                    columns: 5
+                    spacing: 8
+                    Repeater {
+                        model: tagMenu.colors
+                        delegate: AbstractButton {
+                            id: colorButton
+                            required property string modelData
+                            required property int index
+                            objectName: "modernQuickTagColor_" + index
+                            readonly property bool current: (kpxc.tagColors[tagMenu.tag] || "") === modelData
+                            width: 32
+                            height: 32
+                            hoverEnabled: true
+                            Accessible.name: qsTr("Color %1").arg(modelData)
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: current
+                            onClicked: tagMenu.pick(modelData)
+                            background: Item {
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: width / 2
+                                    color: "transparent"
+                                    border.width: colorButton.current || colorButton.visualFocus ? 2 : 0
+                                    border.color: theme.main.textPrimary
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: 4
+                                    radius: width / 2
+                                    color: colorButton.modelData
+                                    scale: colorButton.hovered ? 1.08 : 1
+                                }
+                            }
+                            contentItem: Item {}
+                        }
+                    }
+                }
+                Row {
+                    spacing: 8
+                    TextButton {
+                        objectName: "modernQuickTagColorOther"
+                        text: qsTr("Other…")
+                        iconName: "palette"
+                        onClicked: {
+                            const color = kpxc.pickTagColor(tagMenu.tag, kpxc.tagColors[tagMenu.tag] || "")
+                            if (color.length > 0)
+                                tagMenu.pick(color)
+                        }
+                    }
+                    TextButton {
+                        objectName: "modernQuickTagColorNone"
+                        visible: (kpxc.tagColors[tagMenu.tag] || "").length > 0
+                        text: qsTr("No color")
+                        onClicked: tagMenu.pick("")
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: theme.main.border }
+            }
+            TextButton {
+                objectName: "modernQuickTagRemove"
+                text: tagMenu.kind === "search" ? qsTr("Remove Search") : qsTr("Remove Tag")
+                iconName: "trash"
+                onClicked: {
+                    const row = tagMenu.row
+                    tagMenu.close()
+                    Qt.callLater(() => kpxc.removeTagRow(row))
+                }
+            }
         }
     }
 }

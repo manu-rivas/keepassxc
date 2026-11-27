@@ -62,6 +62,11 @@ namespace ModernUI
                                                           {Corners::Round, QStringLiteral("round")}};
         const QList<QPair<AvatarStyle, QString>> AvatarIds = {{AvatarStyle::Initials, QStringLiteral("initials")},
                                                               {AvatarStyle::Icons, QStringLiteral("icons")}};
+        const QList<QPair<TagStyle, QString>> TagStyleIds = {{TagStyle::Subtle, QStringLiteral("subtle")},
+                                                             {TagStyle::Filled, QStringLiteral("filled")},
+                                                             {TagStyle::Outline, QStringLiteral("outline")}};
+        const QList<QPair<TagTint, QString>> TagTintIds = {{TagTint::Neutral, QStringLiteral("neutral")},
+                                                           {TagTint::Accent, QStringLiteral("accent")}};
 
         template <typename Enum> Enum enumValue(const QString& name, const QList<QPair<Enum, QString>>& names)
         {
@@ -217,6 +222,16 @@ namespace ModernUI
         return Appearance::current().showSecondaryLine;
     }
 
+    QString QuickThemeEditor::tagStyle() const
+    {
+        return enumName(Appearance::current().tagStyle, TagStyleIds);
+    }
+
+    QString QuickThemeEditor::tagTint() const
+    {
+        return enumName(Appearance::current().tagTint, TagTintIds);
+    }
+
     bool QuickThemeEditor::editingDark() const
     {
         return appIsDark();
@@ -320,6 +335,16 @@ namespace ModernUI
     void QuickThemeEditor::setSecondaryLine(bool show)
     {
         update([show](Appearance& a) { a.showSecondaryLine = show; });
+    }
+
+    void QuickThemeEditor::setTagStyle(const QString& style)
+    {
+        update([&](Appearance& a) { a.tagStyle = enumValue(style, TagStyleIds); });
+    }
+
+    void QuickThemeEditor::setTagTint(const QString& tint)
+    {
+        update([&](Appearance& a) { a.tagTint = enumValue(tint, TagTintIds); });
     }
 
     void QuickThemeEditor::setMode(const QString& theme)

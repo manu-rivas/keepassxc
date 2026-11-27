@@ -496,6 +496,52 @@ Rectangle {
                 }
             }
 
+            Card {
+                objectName: "modernQuickAppearanceTags"
+                title: qsTr("Tags")
+                subtitle: qsTr("Right-click a tag in the sidebar to give it its own color. Tag colors are saved in the database.")
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    rowSpacing: 12
+                    columnSpacing: 12
+                    Text { text: qsTr("Style"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Segmented {
+                        objectName: "modernQuickAppearanceTagStyle"
+                        pal: view.pal
+                        value: view.appearance.tagStyle
+                        options: [{ value: "subtle", label: qsTr("Subtle") }, { value: "filled", label: qsTr("Filled") },
+                                  { value: "outline", label: qsTr("Outline") }]
+                        onActivated: (v) => view.appearance.setTagStyle(v)
+                    }
+                    Text { text: qsTr("Tags without a color"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Segmented {
+                        objectName: "modernQuickAppearanceTagTint"
+                        pal: view.pal
+                        value: view.appearance.tagTint
+                        options: [{ value: "neutral", label: qsTr("Gray") }, { value: "accent", label: qsTr("Accent") }]
+                        onActivated: (v) => view.appearance.setTagTint(v)
+                    }
+                }
+                // Sample: the database's own tags when it has some, otherwise examples
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: {
+                            const own = Object.keys(kpxc.tagColors)
+                            const examples = [qsTr("Work"), qsTr("Personal"), qsTr("Finance"), qsTr("Shared")]
+                            return own.concat(examples).slice(0, 6)
+                        }
+                        delegate: TagChip {
+                            required property string modelData
+                            text: modelData
+                            pal: view.pal
+                        }
+                    }
+                }
+            }
+
             Section {
                 id: customColors
                 objectName: "modernQuickAppearanceCustomize"

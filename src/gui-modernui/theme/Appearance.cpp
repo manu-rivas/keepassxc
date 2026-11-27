@@ -67,6 +67,11 @@ namespace ModernUI
                                           {ColorRole::Cards, QStringLiteral("cards")}}};
         const Names<AvatarStyle> AvatarNames{
             {{AvatarStyle::Initials, QStringLiteral("initials")}, {AvatarStyle::Icons, QStringLiteral("icons")}}};
+        const Names<TagStyle> TagStyleNames{{{TagStyle::Subtle, QStringLiteral("subtle")},
+                                             {TagStyle::Filled, QStringLiteral("filled")},
+                                             {TagStyle::Outline, QStringLiteral("outline")}}};
+        const Names<TagTint> TagTintNames{
+            {{TagTint::Neutral, QStringLiteral("neutral")}, {TagTint::Accent, QStringLiteral("accent")}}};
 
         Appearance& storage()
         {
@@ -93,6 +98,8 @@ namespace ModernUI
             a.avatarStyle =
                 AvatarNames.fromString(config()->get(Config::GUI_ModernAvatarStyle).toString(), a.avatarStyle);
             a.showSecondaryLine = config()->get(Config::GUI_ModernShowSecondaryLine).toBool();
+            a.tagStyle = TagStyleNames.fromString(config()->get(Config::GUI_ModernTagStyle).toString(), a.tagStyle);
+            a.tagTint = TagTintNames.fromString(config()->get(Config::GUI_ModernTagTint).toString(), a.tagTint);
             a.customStyleSheet = config()->get(Config::GUI_ModernCustomStyleSheet).toString();
             a.colorsLight = Appearance::parseColors(config()->get(Config::GUI_ModernColorsLight).toString());
             a.colorsDark = Appearance::parseColors(config()->get(Config::GUI_ModernColorsDark).toString());
@@ -323,6 +330,8 @@ namespace ModernUI
         config()->set(Config::GUI_ModernCorners, CornerNames.toString(corners));
         config()->set(Config::GUI_ModernAvatarStyle, AvatarNames.toString(avatarStyle));
         config()->set(Config::GUI_ModernShowSecondaryLine, showSecondaryLine);
+        config()->set(Config::GUI_ModernTagStyle, TagStyleNames.toString(tagStyle));
+        config()->set(Config::GUI_ModernTagTint, TagTintNames.toString(tagTint));
         config()->set(Config::GUI_ModernCustomStyleSheet, customStyleSheet);
         reload();
     }
@@ -456,6 +465,8 @@ namespace ModernUI
         object.insert(QStringLiteral("corners"), CornerNames.toString(corners));
         object.insert(QStringLiteral("avatars"), AvatarNames.toString(avatarStyle));
         object.insert(QStringLiteral("secondaryLine"), showSecondaryLine);
+        object.insert(QStringLiteral("tagStyle"), TagStyleNames.toString(tagStyle));
+        object.insert(QStringLiteral("tagTint"), TagTintNames.toString(tagTint));
         object.insert(QStringLiteral("light"), colorsToJson(colorsLight));
         object.insert(QStringLiteral("dark"), colorsToJson(colorsDark));
         return QJsonDocument(object).toJson(QJsonDocument::Indented);
@@ -496,6 +507,8 @@ namespace ModernUI
         appearance.corners = enumFromJson(object, "corners", CornerNames, Corners::Default);
         appearance.avatarStyle = enumFromJson(object, "avatars", AvatarNames, AvatarStyle::Initials);
         appearance.showSecondaryLine = object.value(QStringLiteral("secondaryLine")).toBool(true);
+        appearance.tagStyle = enumFromJson(object, "tagStyle", TagStyleNames, TagStyle::Subtle);
+        appearance.tagTint = enumFromJson(object, "tagTint", TagTintNames, TagTint::Neutral);
         appearance.colorsLight = colorsFromJson(object.value(QStringLiteral("light")).toObject());
         appearance.colorsDark = colorsFromJson(object.value(QStringLiteral("dark")).toObject());
         if (name) {

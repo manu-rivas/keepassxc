@@ -155,6 +155,7 @@ private slots:
     void testThemeFileRejectsInvalidData();
     void testGeneratedPalettesAreReadable();
     void testAppearancePage();
+    void testTagColorsAndStyle();
     void testScreenshots();
 
 private:
@@ -2479,6 +2480,86 @@ void TestGuiModernQuick::testAppearancePage()
     QCOMPARE(bridge()->page(), QString());
 }
 
+void TestGuiModernQuick::testTagColorsAndStyle()
+{
+    auto db = m_dbWidget->database();
+    const auto tags = db->tagList();
+    QVERIFY(!tags.isEmpty());
+    const auto tag = tags.first();
+    db->markAsClean();
+
+    // A color for a tag is kept in the database's custom data and marks it modified
+    bridge()->setTagColor(tag, QStringLiteral("#0090FF"));
+    QCOMPARE(bridge()->tagColors().value(tag).toString(), QStringLiteral("#0090ff"));
+    QVERIFY(db->metadata()->customData()->contains(QStringLiteral("KPXC_MODERNUI_TAG_COLORS")));
+    QVERIFY(db->isModified());
+    // Unknown tags and invalid colors are not stored; invalid stored data is ignored
+    bridge()->setTagColor(QStringLiteral("no such tag"), QStringLiteral("#ff0000"));
+    QVERIFY(!bridge()->tagColors().contains(QStringLiteral("no such tag")));
+    bridge()->setTagColor(tag, QStringLiteral("not a color"));
+    QVERIFY(!bridge()->tagColors().contains(tag));
+    db->metadata()->customData()->set(QStringLiteral("KPXC_MODERNUI_TAG_COLORS"),
+                                      QStringLiteral("{\"%1\": \"red; drop\", \"x\": 3}").arg(tag));
+    QVERIFY(bridge()->tagColors().isEmpty());
+    bridge()->setTagColor(tag, QStringLiteral("#46a758"));
+
+    // The sidebar row and the chips use it
+    int row = -1;
+    for (int i = 0; i < bridge()->tagModel()->rowCount(); ++i) {
+        if (bridge()->tagKind(i) == QLatin1String("tag")
+            && bridge()->tagModel()->index(i, 0).data().toString() == tag) {
+            row = i;
+        }
+    }
+    QVERIFY(row >= 0);
+    const auto rowName = QStringLiteral("modernQuickTag_%1").arg(row);
+    QTRY_VERIFY(item(rowName));
+    QTRY_COMPARE(item(rowName)->property("iconColor").toString(), QStringLiteral("#46a758"));
+
+    // The menu (a Popup, not an item): picking a swatch sets the color
+    auto menu = quickView()->rootItem()->findChild<QObject*>("modernQuickTagMenu");
+    QVERIFY(menu);
+    QMetaObject::invokeMethod(menu,
+                              "openFor",
+                              Q_ARG(QVariant, row),
+                              Q_ARG(QVariant, tag),
+                              Q_ARG(QVariant, QVariant::fromValue<QObject*>(item(rowName))),
+                              Q_ARG(QVariant, QPointF(10, 10)));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QMetaObject::invokeMethod(menu, "pick", Q_ARG(QVariant, QStringLiteral("#e5484d")));
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QCOMPARE(bridge()->tagColors().value(tag).toString(), QStringLiteral("#e5484d"));
+
+    // Removing the tag asks as the standard sidebar does; Cancel keeps it, Remove drops it and its color
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    bridge()->removeTagRow(row);
+    QVERIFY(db->tagList().contains(tag));
+    MessageBox::setNextAnswer(MessageBox::Remove);
+    bridge()->removeTagRow(row);
+    // The tag list is refreshed asynchronously by Database
+    QTRY_VERIFY(!db->tagList().contains(tag));
+    QVERIFY(!bridge()->tagColors().contains(tag));
+
+    // Chip style lives in Appearance, is saved and goes into theme files
+    bridge()->openAppearance();
+    auto editor = bridge()->appearance();
+    QTRY_VERIFY(item("modernQuickAppearanceTags"));
+    QMetaObject::invokeMethod(item("modernQuickAppearanceTagStyle"), "activated", Q_ARG(QString, "outline"));
+    QMetaObject::invokeMethod(item("modernQuickAppearanceTagTint"), "activated", Q_ARG(QString, "accent"));
+    QCOMPARE(Appearance::current().tagStyle, ModernUI::TagStyle::Outline);
+    QCOMPARE(Appearance::current().tagTint, ModernUI::TagTint::Accent);
+    QCOMPARE(config()->get(Config::GUI_ModernTagStyle).toString(), QStringLiteral("outline"));
+    QTRY_COMPARE(ModernUI::QuickDatabaseView::sharedTheme()->property("tagStyle").toString(), QStringLiteral("outline"));
+    const auto file = Appearance::current().toThemeFile(QStringLiteral("Tags"));
+    auto loaded = Appearance::fromThemeFile(file);
+    QVERIFY(loaded);
+    QCOMPARE(loaded->tagStyle, ModernUI::TagStyle::Outline);
+    QCOMPARE(loaded->tagTint, ModernUI::TagTint::Accent);
+    editor->resetToDefaults();
+    QCOMPARE(Appearance::current().tagStyle, ModernUI::TagStyle::Subtle);
+    bridge()->closePage();
+}
+
 void TestGuiModernQuick::testScreenshots()
 {
     const auto dir = qEnvironmentVariable("KPXC_MODERNUI_SCREENSHOT_DIR");
@@ -2672,6 +2753,43 @@ void TestGuiModernQuick::testScreenshots()
             QDir(dir).absoluteFilePath(QStringLiteral("quick-group-editor-%1.png").arg(theme))));
         QMetaObject::invokeMethod(item("modernQuickGroupEditorCancel"), "clicked");
         QTRY_VERIFY(!bridge()->groupEditor());
+
+        // Tags with their own colors, the chips of the selected entry and the tag menu
+        {
+            auto db = m_dbWidget->database();
+            const QStringList palette{QStringLiteral("#0090ff"), QStringLiteral("#46a758"), QStringLiteral("#e5484d")};
+            const auto tags = db->tagList();
+            for (int i = 0; i < tags.size() && i < palette.size(); ++i) {
+                bridge()->setTagColor(tags.at(i), palette.at(i));
+            }
+            for (auto entry : db->rootGroup()->entriesRecursive()) {
+                if (entry->tagList().size() >= 2) {
+                    selectEntry(entry->title());
+                    break;
+                }
+            }
+            int row = -1;
+            for (int i = 0; i < bridge()->tagModel()->rowCount() && row < 0; ++i) {
+                if (bridge()->tagKind(i) == QLatin1String("tag")) {
+                    row = i;
+                }
+            }
+            auto menu = quickView()->rootItem()->findChild<QObject*>("modernQuickTagMenu");
+            const auto rowName = QStringLiteral("modernQuickTag_%1").arg(row);
+            if (menu && row >= 0 && item(rowName)) {
+                QMetaObject::invokeMethod(menu,
+                                          "openFor",
+                                          Q_ARG(QVariant, row),
+                                          Q_ARG(QVariant, bridge()->tagModel()->index(row, 0).data()),
+                                          Q_ARG(QVariant, QVariant::fromValue<QObject*>(item(rowName))),
+                                          Q_ARG(QVariant, QPointF(120, 10)));
+            }
+            QTest::qWait(400);
+            QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-tags-%1.png").arg(theme))));
+            if (menu) {
+                QMetaObject::invokeMethod(menu, "close");
+            }
+        }
 
         bridge()->openAppearance();
         QTRY_VERIFY(item("modernQuickAppearance"));

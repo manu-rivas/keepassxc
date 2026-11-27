@@ -21,6 +21,11 @@
 #include "QuickPasswordGenerator.h"
 
 #include <QAction>
+#include <QColorDialog>
+#include <QCoreApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QCursor>
 #include <QItemSelectionModel>
 #include <QMimeData>
@@ -35,6 +40,7 @@
 #include "core/Entry.h"
 #include "core/EntryAttachments.h"
 #include "core/Group.h"
+#include "core/Metadata.h"
 #include "core/Totp.h"
 #include "gui-modernui/views/AppearanceDialog.h"
 #include "gui/Clipboard.h"
@@ -44,6 +50,7 @@
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
+#include "gui/tag/TagModel.h"
 #include "gui/tag/TagView.h"
 
 namespace ModernUI
@@ -537,6 +544,137 @@ namespace ModernUI
         }
         const auto query = model->index(row, 0).data(Qt::UserRole).toString();
         return query.isEmpty() || query == QLatin1String("*");
+    }
+
+    namespace
+    {
+        // Fork addition: tag colors live in the database's custom data, so they travel with the database
+        const QString TagColorsKey = QStringLiteral("KPXC_MODERNUI_TAG_COLORS");
+        constexpr int MaxTagColorsSize = 64 * 1024;
+        constexpr int MaxTagColors = 1000;
+
+        QVariantMap readTagColors(const QSharedPointer<Database>& db)
+        {
+            QVariantMap colors;
+            if (!db || !db->metadata()->customData()->contains(TagColorsKey)) {
+                return colors;
+            }
+            const auto data = db->metadata()->customData()->value(TagColorsKey).toUtf8();
+            if (data.size() > MaxTagColorsSize) {
+                return colors;
+            }
+            static const QRegularExpression hexColor(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+            const auto object = QJsonDocument::fromJson(data).object();
+            for (auto it = object.constBegin(); it != object.constEnd() && colors.size() < MaxTagColors; ++it) {
+                const auto color = it.value().toString();
+                if (!it.key().isEmpty() && hexColor.match(color).hasMatch()) {
+                    colors.insert(it.key(), color.toLower());
+                }
+            }
+            return colors;
+        }
+
+        void writeTagColors(const QSharedPointer<Database>& db, const QVariantMap& colors)
+        {
+            if (!db) {
+                return;
+            }
+            auto customData = db->metadata()->customData();
+            if (colors.isEmpty()) {
+                if (customData->contains(TagColorsKey)) {
+                    customData->remove(TagColorsKey);
+                }
+                return;
+            }
+            const auto text = QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(colors)).toJson(QJsonDocument::Compact));
+            if (customData->value(TagColorsKey) != text) {
+                customData->set(TagColorsKey, text);
+            }
+        }
+    } // namespace
+
+    QVariantMap QuickBridge::tagColors() const
+    {
+        return m_dbWidget && !m_dbWidget->isLocked() ? readTagColors(m_dbWidget->database()) : QVariantMap();
+    }
+
+    QString QuickBridge::tagKind(int row) const
+    {
+        auto model = qobject_cast<TagModel*>(tagModel());
+        if (!model || row < 0 || row >= model->rowCount()) {
+            return {};
+        }
+        switch (model->itemType(model->index(row, 0))) {
+        case TagModel::TAG:
+            return QStringLiteral("tag");
+        case TagModel::SAVED_SEARCH:
+            return QStringLiteral("search");
+        default:
+            return QStringLiteral("default");
+        }
+    }
+
+    void QuickBridge::setTagColor(const QString& tag, const QString& color)
+    {
+        if (!m_dbWidget || m_dbWidget->isLocked()) {
+            return;
+        }
+        auto db = m_dbWidget->database();
+        if (!db || !db->tagList().contains(tag)) {
+            return;
+        }
+        auto colors = readTagColors(db);
+        const QColor value(color);
+        if (color.isEmpty() || !value.isValid()) {
+            colors.remove(tag);
+        } else if (colors.size() < MaxTagColors || colors.contains(tag)) {
+            colors.insert(tag, value.name());
+        }
+        // Colors of tags no longer used are dropped
+        for (const auto& key : colors.keys()) {
+            if (!db->tagList().contains(key)) {
+                colors.remove(key);
+            }
+        }
+        writeTagColors(db, colors);
+        emit databaseChanged();
+    }
+
+    QString QuickBridge::pickTagColor(const QString& tag, const QString& current)
+    {
+        const auto color = QColorDialog::getColor(QColor(current), m_dbWidget, tr("Color for tag \"%1\"").arg(tag));
+        return color.isValid() ? color.name() : QString();
+    }
+
+    void QuickBridge::removeTagRow(int row)
+    {
+        auto model = qobject_cast<TagModel*>(tagModel());
+        if (!m_dbWidget || m_dbWidget->isLocked() || !model || row < 0 || row >= model->rowCount()) {
+            return;
+        }
+        auto db = m_dbWidget->database();
+        const auto index = model->index(row, 0);
+        const auto name = index.data(Qt::DisplayRole).toString();
+        // Same messages and calls as TagView::contextMenuRequested()
+        const auto kind = model->itemType(index);
+        if (kind == TagModel::SAVED_SEARCH) {
+            db->metadata()->deleteSavedSearch(name);
+        } else if (kind == TagModel::TAG) {
+            auto answer = MessageBox::question(m_dbWidget,
+                                               QCoreApplication::translate("TagView", "Confirm Remove Tag"),
+                                               QCoreApplication::translate(
+                                                   "TagView", "Remove tag \"%1\" from all entries in this database?")
+                                                   .arg(name),
+                                               MessageBox::Remove | MessageBox::Cancel);
+            if (answer == MessageBox::Remove) {
+                db->removeTag(name);
+                auto colors = readTagColors(db);
+                if (colors.remove(name) > 0) {
+                    writeTagColors(db, colors);
+                }
+            }
+        }
+        emit databaseChanged();
     }
 
     void QuickBridge::activateTag(int row)

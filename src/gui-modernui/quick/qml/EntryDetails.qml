@@ -278,19 +278,11 @@ Rectangle {
                 spacing: 6
                 Repeater {
                     model: kpxc.entryTags
-                    delegate: Rectangle {
+                    delegate: TagChip {
                         required property string modelData
-                        radius: height / 2
-                        implicitHeight: 22
-                        implicitWidth: tagText.implicitWidth + 18
-                        color: Qt.rgba(panel.pal.accent.r, panel.pal.accent.g, panel.pal.accent.b, panel.pal.dark ? 0.18 : 0.10)
-                        Text {
-                            id: tagText
-                            anchors.centerIn: parent
-                            text: modelData
-                            font: theme.captionFont
-                            color: panel.pal.accent
-                        }
+                        text: modelData
+                        pal: panel.pal
+                        small: true
                     }
                 }
             }

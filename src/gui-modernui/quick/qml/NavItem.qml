@@ -11,6 +11,8 @@ AbstractButton {
     property string iconName
     property bool selected: false
     property var pal: theme.sidebar
+    // Icon color when not selected (e.g. a tag's color); empty for the default
+    property string iconColor: ""
 
     implicitHeight: theme.sidebarRowHeight
     focusPolicy: Qt.TabFocus
@@ -31,7 +33,7 @@ AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             name: item.iconName
             size: 16
-            color: item.selected ? item.pal.accent : item.pal.textSecondary
+            color: item.iconColor.length > 0 ? item.iconColor : item.selected ? item.pal.accent : item.pal.textSecondary
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

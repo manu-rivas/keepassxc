@@ -139,6 +139,23 @@ namespace ModernUI
         return Appearance::current().showSecondaryLine;
     }
 
+    QString QuickTheme::tagStyle() const
+    {
+        switch (Appearance::current().tagStyle) {
+        case TagStyle::Filled:
+            return QStringLiteral("filled");
+        case TagStyle::Outline:
+            return QStringLiteral("outline");
+        default:
+            return QStringLiteral("subtle");
+        }
+    }
+
+    QString QuickTheme::tagTint() const
+    {
+        return Appearance::current().tagTint == TagTint::Accent ? QStringLiteral("accent") : QStringLiteral("neutral");
+    }
+
     QFont QuickTheme::headlineFont() const
     {
         return Theme::font(TextStyle::Headline);

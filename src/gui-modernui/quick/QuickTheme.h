@@ -111,6 +111,9 @@ namespace ModernUI
         Q_PROPERTY(int avatarSize READ avatarSize NOTIFY changed)
         Q_PROPERTY(int sidebarRowHeight READ sidebarRowHeight NOTIFY changed)
         Q_PROPERTY(bool showSecondaryLine READ showSecondaryLine NOTIFY changed)
+        // Tag chips: "subtle" | "filled" | "outline"; tags without a color of their own use "neutral" | "accent"
+        Q_PROPERTY(QString tagStyle READ tagStyle NOTIFY changed)
+        Q_PROPERTY(QString tagTint READ tagTint NOTIFY changed)
         Q_PROPERTY(QFont headlineFont READ headlineFont NOTIFY changed)
         Q_PROPERTY(QFont titleFont READ titleFont NOTIFY changed)
         Q_PROPERTY(QFont bodyFont READ bodyFont NOTIFY changed)
@@ -138,6 +141,8 @@ namespace ModernUI
         int avatarSize() const;
         int sidebarRowHeight() const;
         bool showSecondaryLine() const;
+        QString tagStyle() const;
+        QString tagTint() const;
         QFont headlineFont() const;
         QFont titleFont() const;
         QFont bodyFont() const;
