@@ -47,7 +47,9 @@ namespace ModernUI
             AvatarRole, // image provider id of the avatar ("avatar/<view>/<uuid>/<revision>")
             ExpiredRole,
             HasTotpRole,
-            HasAttachmentsRole
+            HasAttachmentsRole,
+            TextColorRole, // entry text color ("" = theme color), as the Classic entry table shows it
+            BackgroundColorRole // entry background color ("" = none)
         };
 
         QuickEntryModel(EntryView* entryView, int imageKey, QObject* parent = nullptr);

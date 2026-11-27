@@ -135,7 +135,19 @@ Rectangle {
                 required property bool expired
                 required property bool hasTotp
                 required property bool hasAttachments
+                required property string textColor
+                required property string backgroundColor
                 readonly property bool isCurrent: ListView.isCurrentItem
+                // Entry colors (Properties in the editor). Without a text color, text on a colored row is
+                // black or white, whichever reads better on it.
+                readonly property bool tinted: backgroundColor.length > 0 && !isCurrent
+                readonly property color onTint: {
+                    const c = Qt.color(backgroundColor.length > 0 ? backgroundColor : "#ffffff")
+                    return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.55 ? "#1d1d1f" : "#f5f5f7"
+                }
+                readonly property color titleColor: textColor.length > 0 ? textColor
+                                                    : tinted ? onTint
+                                                    : expired ? panel.pal.textTertiary : panel.pal.textPrimary
 
                 width: entries.width
                 height: theme.entryRowHeight
@@ -206,6 +218,8 @@ Rectangle {
                     radius: theme.radiusMd
                     color: entryRow.isCurrent ? (entries.activeFocus ? panel.pal.surfaceSelected
                                                                      : panel.pal.surfaceSelectedInactive)
+                                              : entryRow.tinted ? (rowHover.hovered ? Qt.darker(entryRow.backgroundColor, 1.06)
+                                                                                    : entryRow.backgroundColor)
                                               : rowHover.hovered ? panel.pal.surfaceHover : "transparent"
                     // Focus ring while navigating with the keyboard
                     border.width: entryRow.isCurrent && entries.activeFocus && entries.keyboardUsed ? 1.5 : 0
@@ -234,7 +248,7 @@ Rectangle {
                             Layout.fillWidth: true
                             text: entryRow.title
                             font: theme.bodyStrongFont
-                            color: entryRow.expired ? panel.pal.textTertiary : panel.pal.textPrimary
+                            color: entryRow.titleColor
                             elide: Text.ElideRight
                         }
                         Text {
@@ -242,7 +256,9 @@ Rectangle {
                             visible: theme.showSecondaryLine && text.length > 0
                             text: entryRow.secondary
                             font: theme.captionFont
-                            color: panel.pal.textSecondary
+                            color: entryRow.textColor.length > 0 || entryRow.tinted ? entryRow.titleColor
+                                                                                   : panel.pal.textSecondary
+                            opacity: entryRow.textColor.length > 0 || entryRow.tinted ? 0.75 : 1
                             elide: Text.ElideRight
                         }
                     }

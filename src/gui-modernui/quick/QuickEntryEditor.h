@@ -231,6 +231,8 @@ namespace ModernUI
 
         Q_INVOKABLE void fillTotpSecret(QQuickItem* input) const;
         Q_INVOKABLE bool confirmRemoveTotp();
+        // Asked before removing an additional attribute (EditEntryWidget::removeCurrentAttribute)
+        Q_INVOKABLE bool confirmRemoveAttribute();
 
         /**
          * Validates and commits the form. Keys: title, username, url, notes, tags, expires, expiry

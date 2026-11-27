@@ -634,7 +634,11 @@ Rectangle {
                                 iconName: "trash"
                                 text: qsTr("Remove field")
                                 pal: view.pal
-                                onClicked: { fieldModel.remove(fieldRow.index); view.markEdited() }
+                                onClicked: {
+                                    if (!view.editor.confirmRemoveAttribute()) return
+                                    fieldModel.remove(fieldRow.index)
+                                    view.markEdited()
+                                }
                             }
                         }
                         Rectangle {

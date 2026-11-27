@@ -126,6 +126,8 @@ private slots:
     void testDatabaseSettings();
     void testApplicationSettings();
     void testContextMenus();
+    void testDeleteToRecycleBin();
+    void testEntryColorsInList();
     void testGroupExpansionPersisted();
     void testMoveEntryToGroup();
     void testTypeAheadAndKeyboard();
@@ -1692,6 +1694,47 @@ void TestGuiModernQuick::testContextMenus()
     m_dbWidget->lock();
     QTRY_VERIFY(!menu->property("opened").toBool());
     QVERIFY(!QApplication::activePopupWidget());
+}
+
+void TestGuiModernQuick::testDeleteToRecycleBin()
+{
+    // As upstream: deleting moves the entry to the Recycle Bin (without asking by default,
+    // Security_NoConfirmMoveEntryToRecycleBin); deleting it there asks before removing it for good
+    auto meta = m_dbWidget->database()->metadata();
+    QVERIFY(meta->recycleBinEnabled());
+    selectEntry(QStringLiteral("Demo Bank"));
+    QPointer<Entry> entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry);
+    m_mainWindow->findChild<QAction*>(QStringLiteral("actionEntryDelete"))->trigger();
+    QTRY_VERIFY(entry && meta->recycleBin() && entry->group() == meta->recycleBin());
+
+    m_dbWidget->groupView()->setCurrentGroup(meta->recycleBin());
+    QTRY_VERIFY(rowOf(QStringLiteral("Demo Bank")) >= 0);
+    bridge()->selectEntry(rowOf(QStringLiteral("Demo Bank")));
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    m_mainWindow->findChild<QAction*>(QStringLiteral("actionEntryDelete"))->trigger();
+    QApplication::processEvents();
+    QVERIFY(entry);
+    QCOMPARE(entry->group(), meta->recycleBin());
+}
+
+void TestGuiModernQuick::testEntryColorsInList()
+{
+    // The entry's text and background colors (Properties) reach the list, as in the Classic entry table
+    selectEntry(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry);
+    auto model = bridge()->entryModel();
+    const int textRole = model->roleNames().key("textColor");
+    const int backgroundRole = model->roleNames().key("backgroundColor");
+    const int row = rowOf(QStringLiteral("Demo Bank"));
+    QCOMPARE(model->index(row, 0).data(textRole).toString(), QString());
+    entry->setForegroundColor(QStringLiteral("#AA0000"));
+    entry->setBackgroundColor(QStringLiteral("#ffee00"));
+    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(textRole).toString(), QStringLiteral("#aa0000"));
+    QCOMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(), QStringLiteral("#ffee00"));
+    entry->setBackgroundColor(QString());
+    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(), QString());
 }
 
 void TestGuiModernQuick::testGroupExpansionPersisted()

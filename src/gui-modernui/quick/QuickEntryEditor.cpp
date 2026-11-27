@@ -1043,6 +1043,16 @@ namespace ModernUI
         }
     }
 
+    bool QuickEntryEditor::confirmRemoveAttribute()
+    {
+        auto result = MessageBox::question(m_dbWidget,
+                                           tr("Confirm Removal"),
+                                           tr("Are you sure you want to remove this attribute?"),
+                                           MessageBox::Remove | MessageBox::Cancel,
+                                           MessageBox::Cancel);
+        return result == MessageBox::Remove;
+    }
+
     bool QuickEntryEditor::confirmRemoveTotp()
     {
         auto answer = MessageBox::question(m_dbWidget,

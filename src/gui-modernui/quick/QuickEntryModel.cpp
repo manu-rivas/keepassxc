@@ -45,6 +45,8 @@ namespace ModernUI
             {ExpiredRole, "expired"},
             {HasTotpRole, "hasTotp"},
             {HasAttachmentsRole, "hasAttachments"},
+            {TextColorRole, "textColor"},
+            {BackgroundColorRole, "backgroundColor"},
         };
     }
 
@@ -91,6 +93,14 @@ namespace ModernUI
             return entry->hasTotp();
         case HasAttachmentsRole:
             return !entry->attachments()->isEmpty();
+        case TextColorRole: {
+            const QColor color(entry->foregroundColor());
+            return color.isValid() ? color.name() : QString();
+        }
+        case BackgroundColorRole: {
+            const QColor color(entry->backgroundColor());
+            return color.isValid() ? color.name() : QString();
+        }
         default:
             return {};
         }
