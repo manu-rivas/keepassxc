@@ -8598,6 +8598,14 @@ This may cause the affected plugins to malfunction.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Confirm Removal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Are you sure you want to remove this attribute?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Confirm Remove TOTP Settings</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8872,218 +8880,31 @@ This may cause the affected plugins to malfunction.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Startup</source>
+        <source>Settings file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Start only a single instance of KeePassXC</source>
+        <source>Browser Integration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remember previously used databases</source>
+        <source>General</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source> recent files</source>
+        <source>Advanced</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remember database key files and security dongles</source>
+        <source>SSH Agent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Load previously open databases on startup</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Minimize window at application startup</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Saving</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatically save after every change</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatically save when locking database</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatically save non-data changes when locking database</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Backup database file before saving</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatically reload the database when modified externally</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Entries</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Use group icon on entry creation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto-generate password for new entries</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Show autocomplete suggestions for username and additional attributes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Show confirmation before moving entries to recycle bin</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Copy data on double clicking field in entry view</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>On database unlock, show entries that will expire within</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source> days</source>
-        <comment>Days</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Window</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Minimize window after unlocking database</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Minimize when opening a URL</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide window when copying to clipboard</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Show a system tray icon</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide window to system tray when minimized</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Minimize instead of app exit</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Use monospaced font for notes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Show passwords in color</source>
+        <source>Security</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Auto-Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Always ask before performing Auto-Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Re-lock previously locked database after performing Auto-Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Use entry title to match windows for global Auto-Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Use entry URL to match windows for global Auto-Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide expired entries from Auto-Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Timeouts</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Clear clipboard after</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source> sec</source>
-        <comment>Seconds</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Clear search query after</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source> min</source>
-        <comment>Minutes</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Lock databases after inactivity of</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Locking</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Lock databases when session is locked or lid is closed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Lock databases when switching user</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Lock databases after minimizing the window</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Enable database quick unlock (Touch ID / Windows Hello)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Privacy</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide passwords when editing them</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Use placeholder for empty password fields</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide passwords in the entry preview panel</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide TOTP in the entry preview panel</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide notes in the entry preview panel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13256,11 +13077,35 @@ This option is deprecated, use --set-key-file instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Language, toolbar, Browser Integration, SSH Agent, KeeShare and the remaining options are in the standard settings. Unsaved changes on this page are discarded.</source>
+        <source>None</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>All settings…</source>
+        <source>Filter…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset Shortcuts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click an action to change its shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter Shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press the new shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore Defaults</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -64,11 +64,16 @@ security properties. The first step is already implemented on the branch `featur
 |---|---|
 | ![Database settings](screenshots/quick-database-settings-light.png) | ![Database settings, continued](screenshots/quick-database-settings-2-dark.png) |
 
-**Settings** (the common options; the rest open the standard settings):
+**Settings** (every page of the standard settings: General, Security, Browser Integration, SSH Agent,
+KeeShare, Shortcuts):
 
-| Startup and saving | Window and Auto-Type |
+| General | General, continued |
 |---|---|
 | ![Settings](screenshots/quick-settings-light.png) | ![Settings, continued](screenshots/quick-settings-2-dark.png) |
+
+| Browser Integration | Shortcuts |
+|---|---|
+| ![Browser Integration](screenshots/quick-settings-browser-dark.png) | ![Shortcuts](screenshots/quick-settings-shortcuts-light.png) |
 
 **Theme editor** (palettes, generator, accent, per-area colors, contrast check, theme files):
 
@@ -173,7 +178,8 @@ What works now:
 - **Reports** (sidebar): health check, statistics, passkeys and browser statistics, with row actions.
 - **Database settings** (sidebar): General and custom icons. Credentials and encryption open the standard
   page.
-- **Settings** (sidebar): the common options; the rest open the standard settings.
+- **Settings** (sidebar): every page of the standard settings, as tabs: General, Security, Browser
+  Integration, SSH Agent, KeeShare and Shortcuts.
 - Copy toast with "Clear now", light/dark, and one QML engine shared by all open database tabs.
 
 ---
@@ -218,8 +224,7 @@ of the `DatabaseWidget` constructor. In `modern-quick` mode it creates a `QuickD
 `QQuickWidget` that loads `qrc:/modernquick/DatabaseView.qml`. If the scene loads, the Widgets columns are
 hidden. If it does not (missing Qt Quick plugin, QML error), they stay visible and a warning is logged.
 That is the runtime fallback. The unlock page and the security-sensitive settings (database credentials,
-encryption) stay Widgets pages of the same `DatabaseWidget` stack, as do the integration settings listed
-below.
+encryption) stay Widgets pages of the same `DatabaseWidget` stack.
 
 **One contract.** `QuickBridge` is the only object QML talks to:
 
@@ -309,15 +314,21 @@ manages custom icons as `DatabaseSettingsWidgetMaintenance` (delete selected wit
 purge unused). **Database credentials and encryption settings are not reimplemented**: they are
 security-sensitive and open the standard page, as do Remote Sync, Browser Integration and KeeShare.
 
-**Application settings.** `QuickSettings` shows the common General and Security options (startup, saving,
-entries, window and interface mode, Auto-Type, timeouts, locking, privacy) from the same `Config` keys and
-with the rules of `ApplicationSettingsWidget::saveSettings()`: inverted keys, settings managed by the
-organization are shown but never written, minimize-after-unlock turns lock-on-minimize off, remembered files
-are removed when remembering is turned off, values are clamped to the ranges of the standard spin boxes, and
-only ids from a fixed table reach `Config`. After saving, `MainWindow::applySettingsChanges()` runs (inactivity
-timer, tray icon), and changing the interface asks to restart. Language, toolbar, Browser Integration, SSH
-Agent, KeeShare and the remaining options stay in the standard settings. The *Preferences* menu item still
-opens the standard settings.
+**Application settings.** `QuickSettings` shows every page of the standard settings as tabs. General and
+Security use the same `Config` keys and the rules of `ApplicationSettingsWidget`: inverted keys, settings
+managed by the organization are shown but never written, minimize-after-unlock turns lock-on-minimize off,
+auto-save after every change turns the other auto-save options on, remembered files are removed when
+remembering is turned off, values are clamped to the ranges of the standard spin boxes, the tool button style
+is stored as `MainWindow` reads it, the global Auto-Type shortcut is registered as by `ShortcutWidget` (a key
+with at least one modifier). Changing the language or the interface asks to restart. Browser Integration
+goes through `BrowserSettings` and ends with `browserService()->setEnabled()` (as `BrowserSettingsPage`),
+with the same proxy check message. SSH Agent sets the overrides before enabling the agent and shows the
+connection check of `AgentSettingsWidget`. KeeShare stores active import/export, quiet success and the own
+certificate; *Generate* calls `KeeShareSettings::Own::generate()` and the key pair stays in C++ until saved
+(QML sees only the signer and the fingerprint). Shortcuts list `ActionCollection`'s actions and keep changes
+pending until Save, with the conflict question of `ShortcutSettingsPage`. Only ids from a fixed table are
+written; every page uses the standard pages' strings, so their translations apply. The *Preferences* menu
+item still opens the standard settings.
 
 **Context menus.** `QuickContextMenu` mirrors `MainWindow`'s existing `QMenu`s instead of defining menus of
 its own. It emits `aboutToShow` on the menu and its submenus, so `MainWindow` fills the dynamic submenus
@@ -433,7 +444,7 @@ The sizes are rough relative estimates, not commitments.
 | **Q2** | Entry and group editors in QML, including SSH agent, one-time password, passkey (metadata, remove, import), colors, properties and plugin data. Only KeeShare stays in the standard editor (same commit logic as the standard editors) | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
 | **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine; password generator (popup and window). Still to do: custom Controls style, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **mostly done** |
 | **Q4** | Unlock screen | **Yes**: authentication, key file, YubiKey, Touch ID | Explicit maintainer approval; same `DatabaseOpenWidget` logic behind a bridge | M |
-| **Q5** | Top bar and tabs, search field, reports, database settings (General, custom icons), common application settings. Database credentials, encryption and the integration settings stay in the standard pages | Settings pages touch security options (same keys and rules as the standard pages) | Feature parity with the pages they replace | XL, **implemented** (except credentials/encryption) |
+| **Q5** | Top bar and tabs, search field, reports, database settings (General, custom icons), application settings (all pages). Database credentials and encryption stay in the standard pages | Settings pages touch security options (same keys and rules as the standard pages) | Feature parity with the pages they replace | XL, **implemented** (except credentials/encryption) |
 | **Q6** | Window shell: `QQuickWindow` instead of `QMainWindow`, native menu bar, tray, dialogs | Window capture protection, auto-type focus | Classic still available. Decide whether Widgets can be dropped from the Modern build | XL |
 
 Classic stays the default throughout. Dropping Qt Widgets entirely is only realistic after Q6, and only if
@@ -487,11 +498,13 @@ window), the reports (statistics equal `DatabaseStats`, no password in any row, 
 the QML editor, navigation and locking close the page), the database settings (every General field saved,
 history truncation, recycle bin question, icon purge and in-use deletion, credentials opening the standard
 page) and the application settings (same keys, inverted values stored as booleans, ranges clamped, unknown
-ids ignored, minimize/lock rule, remembered databases removed, cancel keeps everything), and the context
+ids ignored, minimize/lock rule, remembered databases removed, cancel keeps everything; the other pages:
+fonts, saving method, copy behavior, toolbar style, Auto-Type delays, browser options, KeeShare options and
+certificate, shortcut changes and discarded conflicts, shortcut capture rules), and the context
 menus (no `QMenu` popup, same actions and shortcuts, dynamic submenus filled, separators collapsed, picking
 triggers the `QAction`, locking closes the menu).
 
-Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 48/48 and `ctest` 48/48 with
+Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 51/51 and `ctest` 48/48 with
 the option on (excluding `testgui`/`testguibrowser`, as in the main guide). The default build (option off)
 still builds and passes `testinterfacemode` and `testguimodernui`.
 

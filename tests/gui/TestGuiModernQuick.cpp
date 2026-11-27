@@ -37,6 +37,7 @@
 #include <functional>
 
 #include "browser/BrowserService.h"
+#include "browser/BrowserSettings.h"
 #include "config-keepassx-tests.h"
 #include "core/Config.h"
 #include "core/DatabaseStats.h"
@@ -61,6 +62,7 @@
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
 #include "gui-modernui/views/DatabaseView.h"
+#include "gui/ActionCollection.h"
 #include "gui/Application.h"
 #include "gui/Clipboard.h"
 #include "gui/DatabaseTabWidget.h"
@@ -69,6 +71,7 @@
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
 #include "gui/SearchWidget.h"
+#include "keeshare/KeeShare.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
@@ -125,6 +128,7 @@ private slots:
     void testReports();
     void testDatabaseSettings();
     void testApplicationSettings();
+    void testApplicationSettingsPages();
     void testContextMenus();
     void testDeleteToRecycleBin();
     void testEntryColorsInList();
@@ -1554,10 +1558,12 @@ void TestGuiModernQuick::testApplicationSettings()
     QTRY_VERIFY(item("modernQuickSettings"));
 
     // Values come from the same Config keys (inverted where the standard page inverts them)
-    QCOMPARE(item("modernQuickSettings_clearClipboard")->property("checked").toBool(),
-             config()->get(Config::Security_ClearClipboard).toBool());
     QCOMPARE(item("modernQuickSettings_confirmMoveToRecycleBin")->property("checked").toBool(),
              !config()->get(Config::Security_NoConfirmMoveEntryToRecycleBin).toBool());
+    QMetaObject::invokeMethod(item("modernQuickSettingsPage_security"), "clicked");
+    QTRY_VERIFY(item("modernQuickSettings_clearClipboard"));
+    QCOMPARE(item("modernQuickSettings_clearClipboard")->property("checked").toBool(),
+             config()->get(Config::Security_ClearClipboard).toBool());
 
     auto page = item("modernQuickSettings");
     auto set = [page](const QString& id, const QVariant& value) {
@@ -1612,6 +1618,96 @@ void TestGuiModernQuick::testApplicationSettings()
     // Saving applied the settings (inactivity timer); turn it off again for the tests that follow
     QVERIFY(session.save({{QStringLiteral("lockIdle"), false}}));
     QApplication::processEvents();
+}
+
+void TestGuiModernQuick::testApplicationSettingsPages()
+{
+    bridge()->openSettings();
+    QTRY_VERIFY(item("modernQuickSettings"));
+    auto page = item("modernQuickSettings");
+    auto set = [page](const QString& id, const QVariant& value) {
+        QMetaObject::invokeMethod(page, "setValue", Q_ARG(QVariant, id), Q_ARG(QVariant, value));
+    };
+
+    // Every page of the standard settings is here
+    QStringList pages;
+    for (const auto& value : bridge()->settings()->pages()) {
+        pages << value.toMap().value("id").toString();
+    }
+    QCOMPARE(pages,
+             QStringList({"general", "security", "browser", "ssh", "keeshare", "shortcuts"}));
+    QMetaObject::invokeMethod(item("modernQuickSettingsPage_browser"), "clicked");
+    QCOMPARE(page->property("currentPage").toString(), QStringLiteral("browser"));
+    QTRY_VERIFY(item("modernQuickSettings_browserEnabled"));
+
+    // Options that were only in the standard page
+    set(QStringLiteral("fontSize"), 1);
+    set(QStringLiteral("urlDoubleClickAction"), 2);
+    set(QStringLiteral("hideWindowOnCopy"), true);
+    set(QStringLiteral("hideWindowMode"), QStringLiteral("background"));
+    set(QStringLiteral("backupFilePath"), QStringLiteral("/tmp/{DB_FILENAME}.bak"));
+    set(QStringLiteral("useAlternativeSave"), true);
+    set(QStringLiteral("alternativeSaveMethod"), 1);
+    set(QStringLiteral("toolButtonStyle"), static_cast<int>(Qt::ToolButtonTextUnderIcon));
+    set(QStringLiteral("autoTypeDelay"), 5000); // above the maximum of the standard page (1000)
+    set(QStringLiteral("browserEnabled"), true);
+    set(QStringLiteral("browserBestMatchOnly"), true);
+    set(QStringLiteral("browserFirefox"), true);
+    set(QStringLiteral("keeShareQuietSuccess"), true);
+    set(QStringLiteral("keeShareImport"), true);
+    // Dependent options follow, as in the standard page
+    set(QStringLiteral("autoSaveAfterEveryChange"), true);
+    QVERIFY(page->property("values").toMap().value("autoSaveOnExit").toBool());
+
+    // KeeShare: a new own certificate; QML only sees the signer and the fingerprint
+    const auto ownBefore = KeeShare::own();
+    QMetaObject::invokeMethod(item("modernQuickSettingsGenerateCertificate"), "clicked");
+    const auto fingerprint = page->property("fingerprint").toString();
+    QVERIFY(!fingerprint.isEmpty());
+
+    // Shortcuts: a free shortcut, then a conflicting one that is discarded
+    const auto actions = ActionCollection::instance()->actions();
+    QVERIFY(actions.size() > 2);
+    const auto before0 = actions.at(0)->shortcut();
+    const auto before1 = actions.at(1)->shortcut();
+    QMetaObject::invokeMethod(page, "setShortcut", Q_ARG(QVariant, 0), Q_ARG(QVariant, "Ctrl+Shift+F9"));
+    MessageBox::setNextAnswer(MessageBox::Discard);
+    QMetaObject::invokeMethod(page, "setShortcut", Q_ARG(QVariant, 1), Q_ARG(QVariant, "Ctrl+Shift+F9"));
+    QCOMPARE(page->property("shortcutChanges").toMap().size(), 1);
+    // The capture accepts a key with a modifier only (ShortcutWidget)
+    QVERIFY(bridge()->settings()->keySequence(Qt::Key_A, Qt::NoModifier).isEmpty());
+    QVERIFY(bridge()->settings()->keySequence(Qt::Key_Shift, Qt::ShiftModifier).isEmpty());
+    QCOMPARE(bridge()->settings()->keySequence(Qt::Key_A, Qt::ControlModifier).value("portable").toString(),
+             QStringLiteral("Ctrl+A"));
+
+    QMetaObject::invokeMethod(item("modernQuickSettingsSave"), "clicked");
+    QTRY_COMPARE(bridge()->page(), QString());
+
+    QCOMPARE(config()->get(Config::GUI_FontSizeOffset).toInt(), 1);
+    QCOMPARE(config()->get(Config::URLDoubleClickAction).toInt(), 2);
+    QVERIFY(config()->get(Config::DropToBackgroundOnCopy).toBool());
+    QVERIFY(!config()->get(Config::MinimizeOnCopy).toBool());
+    QCOMPARE(config()->get(Config::BackupFilePathPattern).toString(), QStringLiteral("/tmp/{DB_FILENAME}.bak"));
+    QVERIFY(!config()->get(Config::UseAtomicSaves).toBool());
+    QVERIFY(config()->get(Config::UseDirectWriteSaves).toBool());
+    QCOMPARE(config()->get(Config::GUI_ToolButtonStyle).toInt(), static_cast<int>(Qt::ToolButtonTextUnderIcon));
+    QCOMPARE(config()->get(Config::AutoTypeDelay).toInt(), 1000);
+    QVERIFY(config()->get(Config::AutoSaveOnExit).toBool());
+    QVERIFY(browserSettings()->isEnabled());
+    QVERIFY(browserSettings()->bestMatchOnly());
+    QVERIFY(browserSettings()->browserSupport(BrowserShared::FIREFOX));
+    QVERIFY(config()->get(Config::KeeShare_QuietSuccess).toBool());
+    QVERIFY(KeeShare::active().in);
+    QCOMPARE(KeeShare::own().certificate.fingerprint(), fingerprint);
+    QCOMPARE(actions.at(0)->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+F9")));
+    QCOMPARE(actions.at(1)->shortcut(), before1);
+
+    // Leave things as they were for the tests that follow
+    actions.at(0)->setShortcut(before0);
+    ActionCollection::instance()->saveShortcuts();
+    KeeShare::setOwn(ownBefore);
+    browserSettings()->setEnabled(false);
+    browserService()->setEnabled(false);
 }
 
 void TestGuiModernQuick::testContextMenus()
@@ -2104,6 +2200,14 @@ void TestGuiModernQuick::testScreenshots()
             QTest::qWait(300);
             QVERIFY(m_mainWindow->grab().save(
                 QDir(dir).absoluteFilePath(QStringLiteral("quick-settings-2-%1.png").arg(theme))));
+            // Not SSH Agent or KeeShare: they show the machine's socket path and the user name of the system
+            for (const auto& settingsPage : {"security", "browser", "shortcuts"}) {
+                QMetaObject::invokeMethod(item(QStringLiteral("modernQuickSettingsPage_%1").arg(settingsPage)),
+                                          "clicked");
+                QTest::qWait(300);
+                QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(
+                    QStringLiteral("quick-settings-%1-%2.png").arg(settingsPage, theme))));
+            }
         }
         bridge()->closePage();
         bridge()->openDatabaseSettings();
