@@ -154,7 +154,7 @@ private slots:
     void testThemeFileRoundTrip();
     void testThemeFileRejectsInvalidData();
     void testGeneratedPalettesAreReadable();
-    void testThemeEditorDialog();
+    void testAppearancePage();
     void testScreenshots();
 
 private:
@@ -2363,10 +2363,8 @@ void TestGuiModernQuick::testThemeFileRejectsInvalidData()
 
 void TestGuiModernQuick::testGeneratedPalettesAreReadable()
 {
-    QPointer<ModernUI::QuickThemeEditorDialog> dialog = ModernUI::QuickThemeEditorDialog::open(m_mainWindow.data());
-    QVERIFY(dialog);
-    QTRY_VERIFY(dialog->isReady());
-    auto editor = dialog->editor();
+    bridge()->openAppearance();
+    QPointer<ModernUI::QuickThemeEditor> editor = bridge()->appearance();
     QVERIFY(editor);
     for (const auto& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
         config()->set(Config::GUI_ApplicationTheme, theme);
@@ -2388,70 +2386,97 @@ void TestGuiModernQuick::testGeneratedPalettesAreReadable()
     }
     QVERIFY(Appearance::current().hasPanelColors(false));
     QVERIFY(Appearance::current().hasPanelColors(true));
-    dialog->close();
-    QTRY_VERIFY(!dialog);
-    // Give the main window back its activation for the keyboard tests that follow
-    m_mainWindow->activateWindow();
-    QTest::qWaitForWindowActive(m_mainWindow.data(), 2000);
+    editor->resetToDefaults();
+    bridge()->closePage();
+    QTRY_VERIFY(!editor);
 }
 
-void TestGuiModernQuick::testThemeEditorDialog()
+void TestGuiModernQuick::testAppearancePage()
 {
-    QPointer<ModernUI::QuickThemeEditorDialog> dialog = ModernUI::QuickThemeEditorDialog::open(m_mainWindow.data());
-    QVERIFY(dialog);
-    QTRY_VERIFY(dialog->isReady());
-    QCOMPARE(dialog->rootItem()->objectName(), QStringLiteral("modernQuickThemeEditorRoot"));
-    QVERIFY(dialog->quickWidget()->errors().isEmpty());
-    QCOMPARE(dialog->quickWidget()->engine(), ModernUI::QuickDatabaseView::sharedEngine());
-    QVERIFY(findItem(dialog->rootItem(), "modernThemePreview"));
-    // Opening again raises the same dialog
-    QCOMPARE(ModernUI::QuickThemeEditorDialog::open(m_mainWindow.data()), dialog.data());
+    // Opened from the sidebar as a page of the main window
+    QMetaObject::invokeMethod(item("modernQuickSidebarAppearance"), "clicked");
+    QCOMPARE(bridge()->page(), QStringLiteral("appearance"));
+    QPointer<ModernUI::QuickThemeEditor> editor = bridge()->appearance();
+    QVERIFY(editor);
+    QTRY_VERIFY(item("modernQuickAppearance"));
+    QVERIFY(item("modernQuickSidebarAppearance")->property("selected").toBool());
+    QVERIFY(findItem(item("modernQuickAppearance"), "modernThemePreview"));
 
-    auto editor = dialog->editor();
+    // Accent
     const auto presets = editor->accentPresets();
     QVERIFY(presets.size() > 1);
     const auto accent = presets.last().toMap().value("id").toString();
-    editor->setAccent(accent);
+    QMetaObject::invokeMethod(item(QStringLiteral("modernQuickAppearanceAccent_%1").arg(accent)), "clicked");
     QCOMPARE(Appearance::current().accent, accent);
     QCOMPARE(editor->accent(), accent);
-
     editor->setCustomAccent(QColor("#8844cc"));
     QVERIFY(Appearance::current().hasCustomAccent());
     QVERIFY(editor->customAccent());
 
-    editor->setDensity(QStringLiteral("compact"));
-    QCOMPARE(Appearance::current().density, ModernUI::Density::Compact);
-    editor->setCorners(QStringLiteral("square"));
-    QCOMPARE(Appearance::current().corners, ModernUI::Corners::Square);
-    editor->setSecondaryLine(false);
-    QVERIFY(!Appearance::current().showSecondaryLine);
+    // Theme cards: picking one applies its palette; colors changed by hand show as "Custom"
+    const auto palettes = editor->palettePresets();
+    QVERIFY(palettes.size() > 1);
+    for (const auto& preset : palettes) {
+        QCOMPARE(preset.toMap().value("swatches").toList().size(), 4);
+    }
+    const auto paletteId = palettes.at(1).toMap().value("id").toString();
+    QMetaObject::invokeMethod(item(QStringLiteral("modernQuickAppearanceTheme_%1").arg(paletteId)), "clicked");
+    QCOMPARE(Appearance::current().matchingPalette(), paletteId);
+    QTRY_VERIFY(!item("modernQuickAppearanceTheme_custom")->isVisible());
+    QTRY_VERIFY(item(QStringLiteral("modernQuickAppearanceTheme_%1").arg(paletteId))->property("selected").toBool());
 
     editor->setAreaColor(QStringLiteral("sidebar"), QColor("#f3eee4"));
     const bool dark = editor->editingDark();
     QCOMPARE(Appearance::current().panelColor(ColorRole::Sidebar, dark), QColor("#f3eee4"));
+    QTRY_VERIFY(item("modernQuickAppearanceTheme_custom")->isVisible());
     editor->resetArea(QStringLiteral("sidebar"));
-    QVERIFY(!Appearance::current().panelColor(ColorRole::Sidebar, dark).isValid());
+    QVERIFY(Appearance::current().panelColor(ColorRole::Sidebar, dark) != QColor("#f3eee4"));
 
+    // Layout
+    QMetaObject::invokeMethod(item("modernQuickAppearanceDensity"), "activated", Q_ARG(QString, "compact"));
+    QCOMPARE(Appearance::current().density, ModernUI::Density::Compact);
+    QMetaObject::invokeMethod(item("modernQuickAppearanceCorners"), "activated", Q_ARG(QString, "square"));
+    QCOMPARE(Appearance::current().corners, ModernUI::Corners::Square);
+    editor->setSecondaryLine(false);
+    QVERIFY(!Appearance::current().showSecondaryLine);
     // The Qt Quick views follow immediately
     QTRY_COMPARE(ModernUI::QuickDatabaseView::sharedTheme()->property("entryRowHeight").toInt(),
                  Appearance::current().entryRowHeight());
     QVERIFY(!ModernUI::QuickDatabaseView::sharedTheme()->property("showSecondaryLine").toBool());
 
+    // Mode tiles set the application theme (View > Theme) and stay set
+    const auto before = config()->get(Config::GUI_ApplicationTheme).toString();
+    const auto other = kpxcApp->isDarkTheme() ? QStringLiteral("light") : QStringLiteral("dark");
+    QMetaObject::invokeMethod(item(QStringLiteral("modernQuickAppearanceMode_%1").arg(other)), "clicked");
+    QCOMPARE(config()->get(Config::GUI_ApplicationTheme).toString(), other);
+    QCOMPARE(editor->mode(), other);
+    QCOMPARE(editor->editingDark(), other == QLatin1String("dark"));
+    QTRY_VERIFY(item(QStringLiteral("modernQuickAppearanceMode_%1").arg(other))->property("selected").toBool());
+
     // Reset keeps the custom style sheet
     auto withSheet = Appearance::current();
     withSheet.customStyleSheet = QStringLiteral("QWidget {}");
     withSheet.save();
-    editor->resetToDefaults();
+    QMetaObject::invokeMethod(item("modernQuickAppearanceReset"), "clicked");
     QCOMPARE(Appearance::current().density, Appearance::defaults().density);
     QCOMPARE(Appearance::current().customStyleSheet, QStringLiteral("QWidget {}"));
 
-    // Previewing dark mode is undone when the editor closes
-    const auto before = config()->get(Config::GUI_ApplicationTheme).toString();
-    editor->setEditingDark(!dark);
-    QCOMPARE(editor->editingDark(), !dark);
-    QVERIFY(QMetaObject::invokeMethod(findItem(dialog->rootItem(), "modernThemeDone"), "clicked"));
-    QTRY_VERIFY(!dialog);
-    QCOMPARE(config()->get(Config::GUI_ApplicationTheme).toString(), before);
+    // Done closes the page; the mode chosen stays
+    QMetaObject::invokeMethod(item("modernQuickAppearanceDone"), "clicked");
+    QTRY_VERIFY(!editor);
+    QCOMPARE(bridge()->page(), QString());
+    QCOMPARE(config()->get(Config::GUI_ApplicationTheme).toString(), other);
+    editor.clear();
+    config()->set(Config::GUI_ApplicationTheme, before);
+    kpxcApp->applyTheme();
+
+    // Locking closes the page
+    bridge()->openAppearance();
+    QVERIFY(bridge()->appearance());
+    m_dbWidget->database()->markAsClean();
+    m_dbWidget->lock();
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    QCOMPARE(bridge()->page(), QString());
 }
 
 void TestGuiModernQuick::testScreenshots()
@@ -2648,15 +2673,27 @@ void TestGuiModernQuick::testScreenshots()
         QMetaObject::invokeMethod(item("modernQuickGroupEditorCancel"), "clicked");
         QTRY_VERIFY(!bridge()->groupEditor());
 
-        QPointer<ModernUI::QuickThemeEditorDialog> dialog = ModernUI::QuickThemeEditorDialog::open(m_mainWindow.data());
-        QTRY_VERIFY(dialog && dialog->isReady());
-        dialog->editor()->generate(QColor("#3d7bd9"), 0.5);
+        bridge()->openAppearance();
+        QTRY_VERIFY(item("modernQuickAppearance"));
         QTest::qWait(400);
-        QVERIFY(
-            dialog->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-theme-editor-%1.png").arg(theme))));
-        dialog->editor()->resetToDefaults();
-        dialog->close();
-        QTRY_VERIFY(!dialog);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("quick-appearance-%1.png").arg(theme))));
+        {
+            auto flick = item("modernQuickAppearanceFlick");
+            flick->setProperty("contentY", 330);
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-appearance-2-%1.png").arg(theme))));
+            bridge()->appearance()->generate(QColor("#3d7bd9"), 0.5);
+            item("modernQuickAppearanceCustomize")->setProperty("expanded", true);
+            QTest::qWait(300);
+            flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height() - 420);
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-appearance-3-%1.png").arg(theme))));
+            bridge()->appearance()->resetToDefaults();
+        }
+        bridge()->closePage();
     }
 }
 

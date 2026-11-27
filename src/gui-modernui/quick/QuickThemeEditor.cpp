@@ -19,15 +19,6 @@
 
 #include <QAction>
 #include <QColorDialog>
-#include <QDebug>
-#include <QEvent>
-#include <QQmlComponent>
-#include <QQmlContext>
-#include <QQmlEngine>
-#include <QQuickItem>
-#include <QQuickWidget>
-#include <QQuickWindow>
-#include <QVBoxLayout>
 
 #include "QuickDatabaseView.h"
 #include "QuickTheme.h"
@@ -83,17 +74,14 @@ namespace ModernUI
         }
     } // namespace
 
-    QuickThemeEditor::QuickThemeEditor(QWidget* dialog, QObject* parent)
+    QuickThemeEditor::QuickThemeEditor(QWidget* host, QObject* parent)
         : QObject(parent)
-        , m_dialog(dialog)
+        , m_host(host)
         , m_themeName(tr("My theme"))
     {
         connect(Appearance::notifier(), &AppearanceNotifier::changed, this, &QuickThemeEditor::changed);
-    }
-
-    QuickThemeEditor::~QuickThemeEditor()
-    {
-        endModePreview();
+        // The application theme can also change from View > Theme or the system
+        connect(QuickDatabaseView::sharedTheme(), &QuickTheme::changed, this, &QuickThemeEditor::changed);
     }
 
     template <typename F> void QuickThemeEditor::update(F&& change)
@@ -127,8 +115,14 @@ namespace ModernUI
         for (const auto& preset : Appearance::palettePresets()) {
             const auto& colors = dark ? preset.dark : preset.light;
             QVariantList swatches;
+            // Areas the preset leaves alone show the base theme's color
+            const auto base = (dark ? Theme::dark() : Theme::light()).colors();
+            const QHash<ColorRole, QColor> fallback = {{ColorRole::Sidebar, base.sidebar},
+                                                       {ColorRole::List, base.content},
+                                                       {ColorRole::Details, base.content},
+                                                       {ColorRole::Cards, base.surface}};
             for (const auto role : {ColorRole::Sidebar, ColorRole::List, ColorRole::Details, ColorRole::Cards}) {
-                swatches << colors.value(role, dark ? QColor(0x161618) : QColor(0xFFFFFF));
+                swatches << colors.value(role, fallback.value(role));
             }
             list << QVariantMap{{QStringLiteral("id"), preset.id},
                                 {QStringLiteral("name"), preset.name},
@@ -228,6 +222,12 @@ namespace ModernUI
         return appIsDark();
     }
 
+    QString QuickThemeEditor::mode() const
+    {
+        const auto theme = config()->get(Config::GUI_ApplicationTheme).toString();
+        return theme == QLatin1String("light") || theme == QLatin1String("dark") ? theme : QStringLiteral("auto");
+    }
+
     QString QuickThemeEditor::themeName() const
     {
         return m_themeName;
@@ -322,16 +322,16 @@ namespace ModernUI
         update([show](Appearance& a) { a.showSecondaryLine = show; });
     }
 
-    void QuickThemeEditor::setApplicationTheme(const QString& theme)
+    void QuickThemeEditor::setMode(const QString& theme)
     {
         // The existing View > Theme action stores the setting, applies it and keeps the menu in sync
         static const QHash<QString, QString> actions = {{QStringLiteral("auto"), QStringLiteral("actionThemeAuto")},
                                                         {QStringLiteral("light"), QStringLiteral("actionThemeLight")},
                                                         {QStringLiteral("dark"), QStringLiteral("actionThemeDark")}};
-        if (config()->get(Config::GUI_ApplicationTheme).toString() == theme) {
+        if (!actions.contains(theme) || mode() == theme) {
             return;
         }
-        auto window = m_dialog && m_dialog->parentWidget() ? m_dialog->parentWidget()->window() : nullptr;
+        auto window = m_host ? m_host->window() : nullptr;
         auto action = window ? window->findChild<QAction*>(actions.value(theme)) : nullptr;
         if (action) {
             action->trigger();
@@ -343,36 +343,15 @@ namespace ModernUI
         emit changed();
     }
 
-    void QuickThemeEditor::setEditingDark(bool dark)
-    {
-        if (dark == appIsDark()) {
-            return;
-        }
-        if (m_themeBeforePreview.isEmpty()) {
-            m_themeBeforePreview = config()->get(Config::GUI_ApplicationTheme).toString();
-        }
-        setApplicationTheme(dark ? QStringLiteral("dark") : QStringLiteral("light"));
-    }
-
-    void QuickThemeEditor::endModePreview()
-    {
-        if (m_themeBeforePreview.isEmpty()) {
-            return;
-        }
-        const auto original = m_themeBeforePreview;
-        m_themeBeforePreview.clear();
-        setApplicationTheme(original);
-    }
-
     QColor QuickThemeEditor::pickColor(const QColor& initial, const QString& title)
     {
-        return QColorDialog::getColor(initial, m_dialog, title);
+        return QColorDialog::getColor(initial, m_host, title);
     }
 
     void QuickThemeEditor::importTheme()
     {
         QString name;
-        if (ThemeFiles::importWithDialog(m_dialog, &name)) {
+        if (ThemeFiles::importWithDialog(m_host, &name)) {
             if (!name.isEmpty()) {
                 setThemeName(name);
             }
@@ -382,7 +361,7 @@ namespace ModernUI
 
     void QuickThemeEditor::exportTheme()
     {
-        if (ThemeFiles::exportWithDialog(m_dialog, m_themeName)) {
+        if (ThemeFiles::exportWithDialog(m_host, m_themeName)) {
             setMessage(tr("Theme exported."));
         }
     }
@@ -397,8 +376,7 @@ namespace ModernUI
 
     void QuickThemeEditor::openAdvanced()
     {
-        QWidget* dialog = m_dialog.data();
-        AppearanceDialog::open(dialog && dialog->parentWidget() ? dialog->parentWidget() : dialog);
+        AppearanceDialog::open(m_host);
     }
 
     void QuickThemeEditor::close()
@@ -406,104 +384,4 @@ namespace ModernUI
         emit closeRequested();
     }
 
-    // ---- Dialog
-
-    QuickThemeEditorDialog::QuickThemeEditorDialog(QWidget* parent)
-        : QDialog(parent)
-        , m_quick(new QQuickWidget(QuickDatabaseView::sharedEngine(), this))
-        , m_editor(new QuickThemeEditor(this, this))
-        , m_context(new QQmlContext(QuickDatabaseView::sharedEngine()->rootContext(), this))
-    {
-        setObjectName(QStringLiteral("modernQuickThemeEditor"));
-        QuickDatabaseView::acquireEngine();
-        setWindowTitle(tr("Theme Editor"));
-        setAttribute(Qt::WA_DeleteOnClose);
-        resize(980, 700);
-        setMinimumSize(760, 540);
-
-        auto layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->addWidget(m_quick);
-        m_quick->setFocusPolicy(Qt::StrongFocus);
-        m_quick->installEventFilter(this);
-        m_quick->setClearColor(QuickDatabaseView::sharedTheme()->main().background);
-        connect(QuickDatabaseView::sharedTheme(), &QuickTheme::changed, this, [this] {
-            m_quick->setClearColor(QuickDatabaseView::sharedTheme()->main().background);
-        });
-        connect(m_editor, &QuickThemeEditor::closeRequested, this, &QDialog::accept);
-
-        m_context->setContextProperty(QStringLiteral("themeEditor"), m_editor);
-        QQmlComponent component(QuickDatabaseView::sharedEngine(),
-                                QUrl(QStringLiteral("qrc:/modernquick/ThemeEditor.qml")));
-        QObject* object = component.isReady() ? component.create(m_context) : nullptr;
-        m_root = qobject_cast<QQuickItem*>(object);
-        if (m_root) {
-            m_root->setParent(this);
-            m_root->setParentItem(m_quick->quickWindow()->contentItem());
-            m_root->setSize(m_quick->size());
-        } else {
-            delete object;
-            for (const auto& error : component.errors()) {
-                qWarning() << "Modern UI Qt Quick:" << error.toString();
-            }
-        }
-    }
-
-    QuickThemeEditorDialog::~QuickThemeEditorDialog()
-    {
-        delete m_root.data();
-        delete m_quick;
-        m_quick = nullptr;
-        delete m_context;
-        m_context = nullptr;
-        QuickDatabaseView::releaseEngine();
-    }
-
-    QuickThemeEditorDialog* QuickThemeEditorDialog::open(QWidget* parent)
-    {
-        auto window = parent ? parent->window() : nullptr;
-        if (auto existing = window ? window->findChild<QuickThemeEditorDialog*>() : nullptr) {
-            existing->raise();
-            existing->activateWindow();
-            return existing;
-        }
-        auto dialog = new QuickThemeEditorDialog(window);
-        dialog->setWindowModality(Qt::WindowModal);
-        dialog->show();
-        return dialog;
-    }
-
-    bool QuickThemeEditorDialog::isReady() const
-    {
-        return m_root;
-    }
-
-    QuickThemeEditor* QuickThemeEditorDialog::editor() const
-    {
-        return m_editor;
-    }
-
-    QQuickItem* QuickThemeEditorDialog::rootItem() const
-    {
-        return m_root;
-    }
-
-    QQuickWidget* QuickThemeEditorDialog::quickWidget() const
-    {
-        return m_quick;
-    }
-
-    bool QuickThemeEditorDialog::eventFilter(QObject* watched, QEvent* event)
-    {
-        if (watched == m_quick && event->type() == QEvent::Resize && m_root) {
-            m_root->setSize(m_quick->size());
-        }
-        return QDialog::eventFilter(watched, event);
-    }
-
-    void QuickThemeEditorDialog::done(int result)
-    {
-        m_editor->endModePreview();
-        QDialog::done(result);
-    }
 } // namespace ModernUI

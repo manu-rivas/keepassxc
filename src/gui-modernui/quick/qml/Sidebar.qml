@@ -257,7 +257,9 @@ Rectangle {
         NavItem {
             Layout.fillWidth: true
             iconName: "palette"
+            objectName: "modernQuickSidebarAppearance"
             text: qsTr("Appearance")
+            selected: kpxc.page === "appearance"
             onClicked: kpxc.openAppearance()
         }
         NavItem {

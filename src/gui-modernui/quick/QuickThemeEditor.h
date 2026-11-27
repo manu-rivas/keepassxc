@@ -19,25 +19,23 @@
 #define KEEPASSXC_MODERNUI_QUICKTHEMEEDITOR_H
 
 #include <QColor>
-#include <QDialog>
 #include <QPointer>
 #include <QVariantList>
 
-class QQmlContext;
-class QQuickItem;
-class QQuickWidget;
+class QWidget;
 
 namespace ModernUI
 {
     class Appearance;
 
     /**
-     * Model of the Qt Quick theme editor (context property "themeEditor").
+     * Appearance page of the Qt Quick renderer (QuickBridge::appearance, page "appearance").
      *
      * Every change is applied and saved immediately through Appearance (the same settings as the Appearance
-     * panel), so the whole window is the preview. Light and dark colors are edited separately; editing the
-     * other mode temporarily switches the application to it and is restored when the editor closes.
-     * Theme files are data-only and go through Appearance::fromThemeFile()/toThemeFile().
+     * panel), so the whole window is the preview. mode is the application theme (View > Theme: "auto",
+     * "light", "dark"); area colors are edited for the mode in use. Theme files are data-only and go through
+     * Appearance::fromThemeFile()/toThemeFile().
+     * palettePresets: [{id, name, swatches: [sidebar, list, details, cards]}] for the mode in use.
      */
     class QuickThemeEditor : public QObject
     {
@@ -55,12 +53,13 @@ namespace ModernUI
         Q_PROPERTY(QString avatarStyle READ avatarStyle NOTIFY changed)
         Q_PROPERTY(bool secondaryLine READ secondaryLine NOTIFY changed)
         Q_PROPERTY(bool editingDark READ editingDark NOTIFY changed)
+        Q_PROPERTY(QString mode READ mode NOTIFY changed)
         Q_PROPERTY(QString themeName READ themeName WRITE setThemeName NOTIFY themeNameChanged)
         Q_PROPERTY(QString message READ message NOTIFY messageChanged)
 
     public:
-        explicit QuickThemeEditor(QWidget* dialog, QObject* parent = nullptr);
-        ~QuickThemeEditor() override;
+        // host: parent of the color and file dialogs; its window holds the View > Theme actions
+        explicit QuickThemeEditor(QWidget* host, QObject* parent = nullptr);
 
         QVariantList accentPresets() const;
         QVariantList palettePresets() const;
@@ -75,6 +74,7 @@ namespace ModernUI
         QString avatarStyle() const;
         bool secondaryLine() const;
         bool editingDark() const;
+        QString mode() const;
         QString themeName() const;
         void setThemeName(const QString& name);
         QString message() const;
@@ -89,7 +89,7 @@ namespace ModernUI
         Q_INVOKABLE void setCorners(const QString& corners);
         Q_INVOKABLE void setAvatarStyle(const QString& style);
         Q_INVOKABLE void setSecondaryLine(bool show);
-        Q_INVOKABLE void setEditingDark(bool dark);
+        Q_INVOKABLE void setMode(const QString& mode);
         // Native color dialog; returns an invalid color when cancelled
         Q_INVOKABLE QColor pickColor(const QColor& initial, const QString& title);
         Q_INVOKABLE void importTheme();
@@ -97,9 +97,6 @@ namespace ModernUI
         Q_INVOKABLE void resetToDefaults();
         Q_INVOKABLE void openAdvanced();
         Q_INVOKABLE void close();
-
-        // Restores the application mode if the editor switched it for previewing
-        void endModePreview();
 
     signals:
         void changed();
@@ -109,44 +106,14 @@ namespace ModernUI
 
     private:
         bool appIsDark() const;
-        void setApplicationTheme(const QString& theme);
         void setMessage(const QString& message);
         template <typename F> void update(F&& change);
 
-        QPointer<QWidget> m_dialog;
+        QPointer<QWidget> m_host;
         QString m_themeName;
         QString m_message;
-        QString m_themeBeforePreview;
     };
 
-    /**
-     * Window hosting the Qt Quick theme editor (ThemeEditor.qml) on the shared QML engine.
-     */
-    class QuickThemeEditorDialog : public QDialog
-    {
-        Q_OBJECT
-
-    public:
-        explicit QuickThemeEditorDialog(QWidget* parent = nullptr);
-        ~QuickThemeEditorDialog() override;
-
-        static QuickThemeEditorDialog* open(QWidget* parent);
-
-        bool isReady() const;
-        QuickThemeEditor* editor() const;
-        QQuickItem* rootItem() const;
-        QQuickWidget* quickWidget() const;
-
-    protected:
-        bool eventFilter(QObject* watched, QEvent* event) override;
-        void done(int result) override;
-
-    private:
-        QQuickWidget* m_quick;
-        QuickThemeEditor* m_editor;
-        QQmlContext* m_context;
-        QPointer<QQuickItem> m_root;
-    };
 } // namespace ModernUI
 
 #endif // KEEPASSXC_MODERNUI_QUICKTHEMEEDITOR_H

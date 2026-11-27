@@ -47,7 +47,12 @@ Rectangle {
         active: kpxc.page.length > 0
         sourceComponent: kpxc.page === "reports" && kpxc.reports ? reportsPage
                        : kpxc.page === "databaseSettings" && kpxc.databaseSettings ? databaseSettingsPage
-                       : kpxc.page === "settings" && kpxc.settings ? settingsPage : null
+                       : kpxc.page === "settings" && kpxc.settings ? settingsPage
+                       : kpxc.page === "appearance" && kpxc.appearance ? appearancePage : null
+    }
+    Component {
+        id: appearancePage
+        AppearancePage { appearance: kpxc.appearance }
     }
     Component {
         id: settingsPage

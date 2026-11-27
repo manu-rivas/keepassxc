@@ -20,7 +20,7 @@
         <file>Sidebar.qml</file>
         <file>TagEditor.qml</file>
         <file>TextButton.qml</file>
-        <file>ThemeEditor.qml</file>
+        <file>AppearancePage.qml</file>
         <file>ThemePreview.qml</file>
         <file>Toggle.qml</file>
         <file>NumberBox.qml</file>

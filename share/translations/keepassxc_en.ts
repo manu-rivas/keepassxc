@@ -177,6 +177,217 @@
     </message>
 </context>
 <context>
+    <name>AppearancePage</name>
+    <message>
+        <source>Reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Changes apply immediately. Text contrast is always kept readable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Light and dark colors are customized separately; changes apply to the mode in use.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colors for dark mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colors for light mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accent color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Buttons, selection and links.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom accent…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Spacious</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Corners</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Entry icons</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Initials</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Icons</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Username under the title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Customize colors</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate a palette, or pick the color of each area in dark mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate a palette, or pick the color of each area in light mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate from a color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Other color…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tint intensity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vivid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Creates matching light and dark palettes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Areas in dark mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Areas in light mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose color for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Theme file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Theme files only contain colors and layout settings. They never contain database data.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Theme name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom style sheet…</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ApplicationSettingsWidget</name>
     <message>
         <source>Application Settings</source>
@@ -8991,13 +9202,6 @@ This may cause the affected plugins to malfunction.</source>
     </message>
 </context>
 <context>
-    <name>ModernUI::QuickThemeEditorDialog</name>
-    <message>
-        <source>Theme Editor</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
     <name>ModernUI::Sidebar</name>
     <message>
         <source>Database name</source>
@@ -13460,189 +13664,6 @@ This option is deprecated, use --set-key-file instead.</source>
     </message>
     <message>
         <source>Type:</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>ThemeEditor</name>
-    <message>
-        <source>Theme Editor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Changes apply immediately. Text contrast is always kept readable.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Editing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Start from</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Generate from a color</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Other color…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Tint</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Subtle</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Tint intensity</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Vivid</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Generate light and dark palettes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Accent</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Custom accent…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Accent color</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Areas in dark mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Areas in light mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatic</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatic color</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Choose color for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Shape and density</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Density</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Compact</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Comfortable</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Spacious</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Corners</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Square</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Round</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Avatars</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Initials</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Icons</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Second line in the list</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Contrast</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Share</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Theme name</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Export…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Theme files only contain colors and layout settings. They never contain database data.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reset to defaults</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Style sheet…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Advanced: custom style sheet</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Done</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

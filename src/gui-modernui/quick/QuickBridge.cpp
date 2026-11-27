@@ -558,7 +558,7 @@ namespace ModernUI
         if (!m_dbWidget || m_dbWidget->isLocked()) {
             return;
         }
-        if (m_databaseSettings || m_settings) {
+        if (m_databaseSettings || m_settings || m_appearance) {
             closePage();
         }
         if (m_reports) {
@@ -572,13 +572,14 @@ namespace ModernUI
 
     void QuickBridge::closePage()
     {
-        if (m_page.isEmpty() && !m_reports && !m_databaseSettings && !m_settings) {
+        if (m_page.isEmpty() && !m_reports && !m_databaseSettings && !m_settings && !m_appearance) {
             return;
         }
-        QList<QObject*> sessions{m_reports.data(), m_databaseSettings.data(), m_settings.data()};
+        QList<QObject*> sessions{m_reports.data(), m_databaseSettings.data(), m_settings.data(), m_appearance.data()};
         m_reports.clear();
         m_databaseSettings.clear();
         m_settings.clear();
+        m_appearance.clear();
         m_page.clear();
         emit pageChanged();
         // The page is unloaded first; the sessions go once QML no longer references them
@@ -609,6 +610,11 @@ namespace ModernUI
         return m_settings;
     }
 
+    QuickThemeEditor* QuickBridge::appearance() const
+    {
+        return m_appearance;
+    }
+
     int QuickBridge::imageKey() const
     {
         return m_imageKey;
@@ -628,9 +634,14 @@ namespace ModernUI
 
     void QuickBridge::openAppearance()
     {
-        if (m_dbWidget) {
-            QuickThemeEditorDialog::open(m_dbWidget);
+        if (!m_dbWidget || m_dbWidget->isLocked()) {
+            return;
         }
+        closePage();
+        m_appearance = new QuickThemeEditor(m_dbWidget, this);
+        connect(m_appearance, &QuickThemeEditor::closeRequested, this, &QuickBridge::closePage);
+        m_page = QStringLiteral("appearance");
+        emit pageChanged();
     }
 
     void QuickBridge::openSettings()

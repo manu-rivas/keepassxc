@@ -172,8 +172,8 @@ closes.
 
 Theme files (`.kpxctheme`) are small JSON files with colors and layout settings only (≤ 64 KiB, `#rrggbb`
 colors, fixed option names). They never contain database data or a style sheet, and nothing in them is
-executed. In the experimental Qt Quick mode, *Appearance* opens a full theme editor with a palette
-generator, a live preview and a contrast report. See [MODERN_UI_QML.md](MODERN_UI_QML.md#theme-editor-and-theme-files).
+executed. In the experimental Qt Quick mode, *Appearance* opens a page with a live preview, theme cards,
+a palette generator and a contrast report. See [MODERN_UI_QML.md](MODERN_UI_QML.md#theme-editor-and-theme-files).
 
 ### Examples
 
@@ -383,7 +383,7 @@ restyle; accent and area-color contrast; custom `.qss` handling; and light/dark 
 - **The unlock screen is styled, not rebuilt,** on purpose, because it is the authentication flow.
 - **Forcing Light while macOS is in dark mode leaves the native title bar and menus dark.** This is existing
   upstream behavior.
-- **Qt Quick:** an experimental Qt Quick rendering of the main view, the entry editor and a theme editor
+- **Qt Quick:** an experimental Qt Quick rendering of the main view, the entry editor and an Appearance page
   exists on `feature/modern-ui-qml`. [MODERN_UI_QML.md](MODERN_UI_QML.md) has the migration plan.
 
 ---

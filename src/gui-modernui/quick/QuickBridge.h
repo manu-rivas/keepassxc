@@ -32,6 +32,7 @@
 #include "QuickPasswordGenerator.h"
 #include "QuickReports.h"
 #include "QuickSettings.h"
+#include "QuickThemeEditor.h"
 
 class DatabaseWidget;
 class Entry;
@@ -92,6 +93,7 @@ namespace ModernUI
         Q_PROPERTY(ModernUI::QuickReports* reports READ reports NOTIFY pageChanged)
         Q_PROPERTY(ModernUI::QuickDatabaseSettings* databaseSettings READ databaseSettings NOTIFY pageChanged)
         Q_PROPERTY(ModernUI::QuickSettings* settings READ settings NOTIFY pageChanged)
+        Q_PROPERTY(ModernUI::QuickThemeEditor* appearance READ appearance NOTIFY pageChanged)
 
     public:
         enum class Secret
@@ -139,6 +141,7 @@ namespace ModernUI
         QuickReports* reports() const;
         QuickDatabaseSettings* databaseSettings() const;
         QuickSettings* settings() const;
+        QuickThemeEditor* appearance() const;
         int imageKey() const;
         QuickPasswordGenerator* generator() const;
         // Start editing in the Qt Quick editor (called when New/Edit is requested anywhere)
@@ -237,6 +240,7 @@ namespace ModernUI
         QPointer<QuickReports> m_reports;
         QPointer<QuickDatabaseSettings> m_databaseSettings;
         QPointer<QuickSettings> m_settings;
+        QPointer<QuickThemeEditor> m_appearance;
         QuickContextMenu* m_contextMenu;
     };
 } // namespace ModernUI

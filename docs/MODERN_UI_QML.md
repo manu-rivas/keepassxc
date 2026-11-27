@@ -80,11 +80,12 @@ KeeShare, Shortcuts):
 |---|---|
 | ![Browser Integration](screenshots/quick-settings-browser-dark.png) | ![Shortcuts](screenshots/quick-settings-shortcuts-light.png) |
 
-**Theme editor** (palettes, generator, accent, per-area colors, contrast check, theme files):
+**Appearance** (live preview, mode, themes, accent, layout; per-area colors, generator and contrast under
+*Customize colors*; theme files):
 
-| Light | Dark |
-|---|---|
-| ![Theme editor, light](screenshots/quick-theme-editor-light.png) | ![Theme editor, dark](screenshots/quick-theme-editor-dark.png) |
+| Preview and mode | Themes | Customize colors |
+|---|---|---|
+| ![Appearance](screenshots/quick-appearance-light.png) | ![Appearance, themes](screenshots/quick-appearance-2-dark.png) | ![Appearance, customize colors](screenshots/quick-appearance-3-light.png) |
 
 ---
 
@@ -175,9 +176,10 @@ What works now:
   Auto-Type as Inherit/On/Off, default Auto-Type sequence, icon (optionally applied to subgroups and
   entries), browser integration options, and properties (UUID, times, plugin data). Only KeeShare, in builds
   that include it, opens the standard editor.
-- **Theme editor** (*Appearance* in the sidebar): start from a palette, generate light and dark palettes
-  from any color, choose the accent, fine-tune each area, adjust density, corners, avatars and the second
-  line, see a live contrast report, and import/export `.kpxctheme` files.
+- **Appearance** (sidebar, a page of the main window): live preview, System/Light/Dark mode, theme cards
+  drawn in each palette's colors, accent, density, corners, entry icons and the second line; under
+  *Customize colors* the palette generator, per-area colors and a live contrast report; import/export of
+  `.kpxctheme` files.
 - **Top bar:** open, save, lock, password generator (opens in a small window), search field with the search
   options and help, New Entry, and one tab per open database.
 - **Reports** (sidebar): health check, statistics, passkeys and browser statistics, with row actions.
@@ -359,7 +361,7 @@ in `QMenu`. Picking an item triggers the same `QAction` once the menu has closed
 the clipboard timeout are upstream's. Locking or replacing the database closes the menu. `ModernMenu.qml`
 draws it with the theme tokens (rounded card, soft shadow, quiet hover, right-aligned shortcuts).
 
-**One engine.** All tabs share one `QQmlEngine` (reference-counted by the views and the theme editor, and
+**One engine.** All tabs share one `QQmlEngine` (reference-counted by the views, and
 destroyed with the last of them, before `QApplication`), with the `theme` and the image provider registered once.
 Each tab gets its own child context (`kpxc`) and an image key, so `avatar/<key>/…` and `group/<key>/…`
 URLs from different databases never collide.
@@ -426,13 +428,14 @@ the indicator, and some upstream delegates are replaced on resize. In QML:
 
 ### Theme editor and theme files
 
-`QuickThemeEditorDialog` hosts `ThemeEditor.qml` on the shared engine with one context object,
-`themeEditor` (`QuickThemeEditor`). Every change is saved through `Appearance` and applies at once to the
+The Appearance page (`AppearancePage.qml`) is a page session of the bridge like Settings: `kpxc.appearance`
+(`QuickThemeEditor`), closed by *Done*, by navigation or by locking. Every change is saved through
+`Appearance` and applies at once to the
 Widgets and Qt Quick views. `Theme` enforces WCAG contrast for any background, so text and warnings stay
 readable whatever colors are picked. The editor shows the measured ratios. The generator
 (`Appearance::generatePanelColors(tint, intensity)`) builds matching light and dark backgrounds for every area
-from one color. The *Light/Dark* switch previews the other mode while the editor is open and restores the
-application theme on close.
+from one color. The mode tiles set the application theme through the existing *View > Theme* actions, and
+area colors are edited for the mode in use.
 
 A theme file (`.kpxctheme`) is JSON:
 
@@ -513,7 +516,8 @@ Base32 refused, remove), the SSH agent (key generation, public key info, setting
 attachment for untouched entries; no real agent is contacted), colors and plugin data, and passkeys (kept
 on save, private key not reachable from QML, removal on save), two tabs sharing one engine, theme file
 round-trip and rejection of invalid or oversized files, readable contrast for generated palettes in light
-and dark, and the theme editor dialog. Since Q3/Q5 it also covers the password generator (settings round
+and dark, and the Appearance page (opened from the sidebar, accent, theme cards and the Custom card, layout,
+mode tiles, reset keeping the style sheet, closed by Done and by locking). Since Q3/Q5 it also covers the password generator (settings round
 trip, generated value only in inputs), the top bar (actions, search mirroring, tabs, standalone generator
 window), the reports (statistics equal `DatabaseStats`, no password in any row, exclude/include, edit opens
 the QML editor, navigation and locking close the page), the database settings (every General field saved,
