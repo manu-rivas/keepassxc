@@ -6870,6 +6870,60 @@ This version is not meant for production use.</source>
     </message>
 </context>
 <context>
+    <name>ModernUI::CopyToast</name>
+    <message>
+        <source>Clear now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clipboard notice</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clipboard cleared</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied to clipboard</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ModernUI::CustomFieldRow</name>
+    <message>
+        <source>Protect value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove field</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Field name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Field value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected: click to unprotect</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ModernUI::DatabaseView</name>
     <message>
         <source>Save changes?</source>
@@ -7021,6 +7075,13 @@ This version is not meant for production use.</source>
         <source>%1 s</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n second(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ModernUI::EntryEditorPanel</name>
@@ -7046,6 +7107,22 @@ This version is not meant for production use.</source>
     </message>
     <message>
         <source>Save (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fields</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attachments</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Icon</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7081,7 +7158,35 @@ This version is not meant for production use.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>More options: attachments, custom fields, icon, auto-type, history…</source>
+        <source>More options: auto-type, browser integration, history…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom fields</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No custom fields yet. Add one for things like a PIN or a recovery code.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add field</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected values are hidden on screen until revealed, and stored as protected fields in the database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every custom field needs a name.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is a reserved field name.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is already a field named &quot;%1&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7135,11 +7240,27 @@ This version is not meant for production use.</source>
         </translation>
     </message>
     <message>
+        <source>New Entry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No entries yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Entries you create will appear here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No results</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Try a different search term.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7249,6 +7370,13 @@ This version is not meant for production use.</source>
     </message>
     <message>
         <source>Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ModernUI::TotpRing</name>
+    <message>
+        <source>Time remaining for the one-time password</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
