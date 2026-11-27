@@ -143,10 +143,10 @@ What works now:
 
 - **Sidebar:** database name, lock, All Entries, reports, group tree, tags and saved searches, settings.
   Group expansion is stored in the database (`Group::isExpanded`), like the Classic tree. Right-click opens
-  the standard group menu. Entries can be dragged onto a group (hold Alt to copy).
+  the group menu (Qt Quick, same actions as the standard one). Entries can be dragged onto a group (hold Alt to copy).
 - **Entry list:** avatars, secondary line, TOTP/attachment badges, hover copy and empty states. Keyboard:
   Up/Down, Home/End, Page Up/Down, Return to edit, and type-ahead (type the start of a title). Right-click
-  opens the standard entry menu, double-click edits. A focus ring is shown when the keyboard is used.
+  opens the entry menu (Qt Quick, same actions and submenus as the standard one), double-click edits. A focus ring is shown when the keyboard is used.
 - **Entry details:** username, masked password with optional reveal, URL, live TOTP with countdown ring,
   notes, tags, metadata and expiry warning. A short fade plays when the selection changes.
 - **Entry editor** (new and edit), in the details column: big title with avatar, then cards for login
@@ -168,6 +168,12 @@ What works now:
 - **Theme editor** (*Appearance* in the sidebar): start from a palette, generate light and dark palettes
   from any color, choose the accent, fine-tune each area, adjust density, corners, avatars and the second
   line, see a live contrast report, and import/export `.kpxctheme` files.
+- **Top bar:** open, save, lock, password generator (opens in a small window), search field with the search
+  options and help, New Entry, and one tab per open database.
+- **Reports** (sidebar): health check, statistics, passkeys and browser statistics, with row actions.
+- **Database settings** (sidebar): General and custom icons. Credentials and encryption open the standard
+  page.
+- **Settings** (sidebar): the common options; the rest open the standard settings.
 - Copy toast with "Clear now", light/dark, and one QML engine shared by all open database tabs.
 
 ---
