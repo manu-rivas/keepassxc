@@ -20,6 +20,7 @@
 #include <QColorDialog>
 #include <QSet>
 
+#include "QuickDatabaseSecurity.h"
 #include "QuickIconLibrary.h"
 #include "core/Clock.h"
 #include "core/Database.h"
@@ -38,6 +39,7 @@ namespace ModernUI
         : QObject(parent)
         , m_dbWidget(dbWidget)
         , m_icons(new QuickIconLibrary(dbWidget, imageKey, this))
+        , m_security(new QuickDatabaseSecurity(dbWidget, this))
     {
     }
 
@@ -106,8 +108,31 @@ namespace ModernUI
         return m_icons;
     }
 
-    // Same order and checks as DatabaseSettingsWidgetGeneral::saveSettings()
+    QuickDatabaseSecurity* QuickDatabaseSettings::security() const
+    {
+        return m_security;
+    }
+
+    // DatabaseSettingsDialog::save(): general, credentials, encryption
     bool QuickDatabaseSettings::save(const QVariantMap& form)
+    {
+        if (!saveGeneral(form)) {
+            return false;
+        }
+        emit valuesChanged();
+        if (form.contains(QStringLiteral("security"))) {
+            QString tab;
+            if (!m_security->save(form.value(QStringLiteral("security")).toMap(), &tab)) {
+                emit securityTab(tab);
+                return false;
+            }
+        }
+        emit finished();
+        return true;
+    }
+
+    // Same order and checks as DatabaseSettingsWidgetGeneral::saveSettings()
+    bool QuickDatabaseSettings::saveGeneral(const QVariantMap& form)
     {
         auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
         if (!db || m_dbWidget->isLocked()) {
@@ -175,8 +200,6 @@ namespace ModernUI
                 entry->truncateHistory();
             }
         }
-        emit valuesChanged();
-        emit finished();
         return true;
     }
 
@@ -295,14 +318,6 @@ namespace ModernUI
                                 tr("Purged Unused Icons"),
                                 tr("Purged %n icon(s) from the database.", "", purged),
                                 MessageBox::Ok);
-    }
-
-    void QuickDatabaseSettings::openSecurity()
-    {
-        if (m_dbWidget) {
-            emit finished();
-            m_dbWidget->switchToDatabaseSecurity();
-        }
     }
 
     void QuickDatabaseSettings::openRemoteSync()

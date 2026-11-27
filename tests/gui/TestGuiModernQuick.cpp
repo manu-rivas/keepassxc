@@ -25,6 +25,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
 #include <QMetaProperty>
 #include <QPointer>
 #include <QQuickItem>
@@ -33,6 +36,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QToolBar>
 #include <functional>
@@ -50,6 +54,8 @@
 #include "core/Tools.h"
 #include "core/Totp.h"
 #include "crypto/Crypto.h"
+#include "crypto/kdf/Argon2Kdf.h"
+#include "format/KeePass2.h"
 #include "gui-modernui/InterfaceMode.h"
 #include "gui-modernui/quick/QuickBridge.h"
 #include "gui-modernui/quick/QuickDatabaseView.h"
@@ -73,6 +79,9 @@
 #include "gui/MessageBox.h"
 #include "gui/SearchWidget.h"
 #include "keeshare/KeeShare.h"
+#include "keys/CompositeKey.h"
+#include "keys/FileKey.h"
+#include "keys/PasswordKey.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
@@ -130,6 +139,9 @@ private slots:
     void testMenuActionsOpenQuickPages();
     void testReports();
     void testDatabaseSettings();
+    void testDatabaseCredentials();
+    void testDatabaseCredentialsWarnings();
+    void testDatabaseEncryption();
     void testApplicationSettings();
     void testApplicationSettingsPages();
     void testContextMenus();
@@ -158,6 +170,9 @@ private:
     void openGroupEditor(Group* group);
     QVariantMap editorForm() const;
     bool saveEditor();
+    void openSecuritySettings();
+    bool saveDatabaseSettings();
+    static QSharedPointer<QString> answerMessageBox(QMessageBox::ButtonRole role);
 
     QScopedPointer<MainWindow> m_mainWindow;
     QPointer<DatabaseTabWidget> m_tabWidget;
@@ -1619,12 +1634,257 @@ void TestGuiModernQuick::testDatabaseSettings()
     QVERIFY(!meta->hasCustomIcon(used));
     QVERIFY(entry->iconUuid().isNull());
 
-    // Credentials and encryption stay in the standard page
-    settings->openSecurity();
+    // Remote Sync, Browser Integration and KeeShare stay in the standard page
+    settings->openStandard();
     QCOMPARE(bridge()->page(), QString());
     QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::DatabaseSettingsMode);
     m_dbWidget->switchToMainView();
     QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+}
+
+void TestGuiModernQuick::openSecuritySettings()
+{
+    bridge()->openDatabaseSettings();
+    QTRY_VERIFY(item("modernQuickDatabaseSettings"));
+    item("modernQuickDatabaseSettings")->setProperty("tab", QStringLiteral("security"));
+    QTRY_VERIFY(item("modernQuickDatabaseSecurity")->isVisible());
+}
+
+bool TestGuiModernQuick::saveDatabaseSettings()
+{
+    QMetaObject::invokeMethod(item("modernQuickDatabaseSettingsSave"), "clicked");
+    QApplication::processEvents();
+    return bridge()->page().isEmpty();
+}
+
+// Answers the next QMessageBox that the standard pages build themselves (not through MessageBox); the text of
+// the answered box is stored in the returned string
+QSharedPointer<QString> TestGuiModernQuick::answerMessageBox(QMessageBox::ButtonRole role)
+{
+    auto answered = QSharedPointer<QString>::create();
+    auto timer = new QTimer();
+    timer->setInterval(20);
+    QObject::connect(timer, &QTimer::timeout, timer, [timer, role, answered] {
+        auto box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!box) {
+            return;
+        }
+        for (auto button : box->buttons()) {
+            if (box->buttonRole(button) == role) {
+                timer->stop();
+                timer->deleteLater();
+                // The text: message boxes on macOS have no title
+                *answered = box->text();
+                button->click();
+                return;
+            }
+        }
+    });
+    // Never left behind for a later test
+    QTimer::singleShot(5000, timer, [timer] { timer->deleteLater(); });
+    timer->start();
+    return answered;
+}
+
+void TestGuiModernQuick::testDatabaseCredentials()
+{
+    auto db = m_dbWidget->database();
+    const auto oldKey = db->key();
+    const QString password = QStringLiteral("Synthetic-correct-horse-battery-staple-42");
+
+    openSecuritySettings();
+    auto security = bridge()->databaseSettings()->security();
+    QVERIFY(security);
+    // The demo database has a password and nothing else
+    QVERIFY(item("modernQuickSecuritySet_password")->isVisible());
+    QVERIFY(item("modernQuickSecurityAdditional")->isVisible());
+
+    QMetaObject::invokeMethod(item("modernQuickSecurityChange_password"), "clicked");
+    auto passwordInput = item("modernQuickSecurityPassword");
+    auto repeatInput = item("modernQuickSecurityRepeat");
+    QTRY_VERIFY(passwordInput->isVisible());
+    passwordInput->setProperty("text", password);
+    repeatInput->setProperty("text", QStringLiteral("something else"));
+    QVERIFY(!security->secretsMatch(passwordInput, repeatInput));
+    QVERIFY(security->passwordQuality(passwordInput) >= 3);
+
+    // The password only lives in its input
+    QVERIFY(!qmlStringValues(true).contains(password));
+
+    // Not matching: the standard error, nothing changes, the page stays on the Security tab
+    MessageBox::setNextAnswer(MessageBox::Ok);
+    QVERIFY(!saveDatabaseSettings());
+    QCOMPARE(db->key(), oldKey);
+    QCOMPARE(item("modernQuickDatabaseSettings")->property("tab").toString(), QStringLiteral("security"));
+
+    // The generator fills both inputs from C++
+    security->copySecret(passwordInput, repeatInput);
+    QVERIFY(security->secretsMatch(passwordInput, repeatInput));
+
+    // Add a key file created like the standard page does
+    QTemporaryDir keyDir;
+    QVERIFY(keyDir.isValid());
+    const auto keyFilePath = keyDir.filePath(QStringLiteral("synthetic.keyx"));
+    QVERIFY(FileKey::create(keyFilePath));
+    QMetaObject::invokeMethod(item("modernQuickSecurityAdditional"), "clicked");
+    QTRY_VERIFY(item("modernQuickSecurityAdd_keyFile")->isVisible());
+    QMetaObject::invokeMethod(item("modernQuickSecurityAdd_keyFile"), "clicked");
+    item("modernQuickDatabaseSecurity")->setProperty("keyFilePath", keyFilePath);
+
+    QVERIFY(saveDatabaseSettings());
+    QVERIFY(db->key() != oldKey);
+    QCOMPARE(db->key()->keys().size(), 2);
+    QVERIFY(db->isModified());
+
+    // Round trip: save, lock, open the file with the new key; the old one no longer opens it
+    QString error;
+    QVERIFY2(db->save(Database::Atomic, {}, &error), qPrintable(error));
+    m_dbWidget->lock();
+    QTRY_VERIFY(m_dbWidget->isLocked());
+
+    auto newKey = QSharedPointer<CompositeKey>::create();
+    newKey->addKey(QSharedPointer<PasswordKey>::create(password));
+    auto fileKey = QSharedPointer<FileKey>::create();
+    QVERIFY(fileKey->load(keyFilePath));
+    newKey->addKey(fileKey);
+    auto reopened = QSharedPointer<Database>::create();
+    QVERIFY2(reopened->open(m_dbFile.fileName(), newKey, &error), qPrintable(error));
+    QVERIFY(reopened->rootGroup()->entriesRecursive().size() > 0);
+
+    auto oldPassword = QSharedPointer<CompositeKey>::create();
+    oldPassword->addKey(QSharedPointer<PasswordKey>::create(QStringLiteral("a")));
+    QVERIFY(!QSharedPointer<Database>::create()->open(m_dbFile.fileName(), oldPassword, &error));
+}
+
+void TestGuiModernQuick::testDatabaseCredentialsWarnings()
+{
+    auto db = m_dbWidget->database();
+    const auto oldKey = db->key();
+    openSecuritySettings();
+
+    // A weak password warns; Cancel keeps the key
+    QMetaObject::invokeMethod(item("modernQuickSecurityChange_password"), "clicked");
+    item("modernQuickSecurityPassword")->setProperty("text", QStringLiteral("abc"));
+    item("modernQuickSecurityRepeat")->setProperty("text", QStringLiteral("abc"));
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    QVERIFY(!saveDatabaseSettings());
+    QCOMPARE(db->key(), oldKey);
+
+    // Below the minimum quality: refused
+    config()->set(Config::Security_DatabasePasswordMinimumQuality, 3);
+    MessageBox::setNextAnswer(MessageBox::Ok);
+    QVERIFY(!saveDatabaseSettings());
+    QCOMPARE(db->key(), oldKey);
+    config()->set(Config::Security_DatabasePasswordMinimumQuality, 0);
+
+    // Cancelling the editor clears both inputs and keeps the password
+    QMetaObject::invokeMethod(item("modernQuickSecurityCancel_password"), "clicked");
+    QTRY_VERIFY(item("modernQuickSecuritySet_password")->isVisible());
+    QVERIFY(item("modernQuickSecurityPassword")->property("text").toString().isEmpty());
+    QVERIFY(item("modernQuickSecurityRepeat")->property("text").toString().isEmpty());
+
+    // Removing the only credential: "No password set" (Cancel keeps it) ...
+    QMetaObject::invokeMethod(item("modernQuickSecurityRemove_password"), "clicked");
+    auto answered = answerMessageBox(QMessageBox::RejectRole);
+    QVERIFY(!saveDatabaseSettings());
+    QVERIFY(answered->contains(QStringLiteral("You have not set a password")));
+    QCOMPARE(db->key(), oldKey);
+
+    // ... and continuing without a password ends at "No encryption key added"
+    answered = answerMessageBox(QMessageBox::AcceptRole);
+    MessageBox::setNextAnswer(MessageBox::Ok);
+    QVERIFY(!saveDatabaseSettings());
+    QVERIFY(answered->contains(QStringLiteral("You have not set a password")));
+    QCOMPARE(db->key(), oldKey);
+
+    // A missing key file is reported and nothing changes
+    QMetaObject::invokeMethod(item("modernQuickSecurityAdd_password"), "clicked");
+    item("modernQuickSecurityPassword")->setProperty("text", QStringLiteral("Synthetic-correct-horse-battery-staple"));
+    item("modernQuickSecurityRepeat")->setProperty("text", QStringLiteral("Synthetic-correct-horse-battery-staple"));
+    QMetaObject::invokeMethod(item("modernQuickSecurityAdditional"), "clicked");
+    QMetaObject::invokeMethod(item("modernQuickSecurityAdd_keyFile"), "clicked");
+    item("modernQuickDatabaseSecurity")->setProperty("keyFilePath", QStringLiteral("/nonexistent/synthetic.keyx"));
+    MessageBox::setNextAnswer(MessageBox::Ok);
+    QVERIFY(!saveDatabaseSettings());
+    QCOMPARE(db->key(), oldKey);
+
+    // Nothing touched in the Security tab: saving the general settings leaves the key and the KDF alone
+    bridge()->closePage();
+    const auto kdfSeed = db->kdf()->seed();
+    openSecuritySettings();
+    QVERIFY(saveDatabaseSettings());
+    QCOMPARE(db->key(), oldKey);
+    QCOMPARE(db->kdf()->seed(), kdfSeed);
+}
+
+void TestGuiModernQuick::testDatabaseEncryption()
+{
+    auto db = m_dbWidget->database();
+    openSecuritySettings();
+    auto page = item("modernQuickDatabaseSecurity");
+    auto security = bridge()->databaseSettings()->security();
+    const auto initial = security->encryption();
+    QCOMPARE(initial.value("kdf").toUuid(), db->kdf()->uuid());
+    QCOMPARE(initial.value("cipher").toUuid(), db->cipher());
+
+    // Advanced: ChaCha20 with a small Argon2id (fast for the test)
+    page->setProperty("advanced", true);
+    page->setProperty("cipher", KeePass2::CIPHER_CHACHA20.toString());
+    QMetaObject::invokeMethod(page, "selectKdf", Q_ARG(QVariant, KeePass2::KDF_ARGON2ID.toString()));
+    page->setProperty("rounds", 2);
+    page->setProperty("memory", 8);
+    page->setProperty("parallelism", 1);
+    page->setProperty("dirty", true);
+    QVERIFY(saveDatabaseSettings());
+    QCOMPARE(db->cipher(), KeePass2::CIPHER_CHACHA20);
+    QCOMPARE(db->kdf()->uuid(), KeePass2::KDF_ARGON2ID);
+    QCOMPARE(db->kdf()->rounds(), 2);
+    QCOMPARE(db->kdf().staticCast<Argon2Kdf>()->memory(), quint64(8 * 1024));
+    QCOMPARE(db->kdf().staticCast<Argon2Kdf>()->parallelism(), quint32(1));
+    QVERIFY(!db->metadata()->customData()->hasKey(QStringLiteral("KPXC_DECRYPTION_TIME_PREFERENCE")));
+
+    // Round trip with the same password
+    QString error;
+    QVERIFY2(db->save(Database::Atomic, {}, &error), qPrintable(error));
+    auto key = QSharedPointer<CompositeKey>::create();
+    key->addKey(QSharedPointer<PasswordKey>::create(QStringLiteral("a")));
+    auto reopened = QSharedPointer<Database>::create();
+    QVERIFY2(reopened->open(m_dbFile.fileName(), key, &error), qPrintable(error));
+    QCOMPARE(reopened->cipher(), KeePass2::CIPHER_CHACHA20);
+    QCOMPARE(reopened->kdf()->uuid(), KeePass2::KDF_ARGON2ID);
+    reopened.reset();
+
+    // Too few AES-KDF rounds: the standard warning; Cancel changes nothing, keeping the number applies it
+    openSecuritySettings();
+    page = item("modernQuickDatabaseSecurity");
+    page->setProperty("advanced", true);
+    QMetaObject::invokeMethod(page, "selectKdf", Q_ARG(QVariant, KeePass2::KDF_AES_KDBX4.toString()));
+    page->setProperty("rounds", 1000);
+    page->setProperty("dirty", true);
+    auto answered = answerMessageBox(QMessageBox::RejectRole);
+    QVERIFY(!saveDatabaseSettings());
+    QVERIFY(answered->contains(QStringLiteral("very low number of key transform rounds")));
+    QCOMPARE(db->kdf()->uuid(), KeePass2::KDF_ARGON2ID);
+    answered = answerMessageBox(QMessageBox::AcceptRole);
+    QVERIFY(saveDatabaseSettings());
+    QVERIFY(answered->contains(QStringLiteral("very low number of key transform rounds")));
+    QCOMPARE(db->kdf()->uuid(), KeePass2::KDF_AES_KDBX4);
+    QCOMPARE(db->kdf()->rounds(), 1000);
+
+    // Basic: keeps the KDF, benchmarks the delay and remembers it
+    openSecuritySettings();
+    page = item("modernQuickDatabaseSecurity");
+    page->setProperty("advanced", false);
+    page->setProperty("decryptionTime", 100);
+    QVERIFY(saveDatabaseSettings());
+    QCOMPARE(db->kdf()->uuid(), KeePass2::KDF_AES_KDBX4);
+    QCOMPARE(db->metadata()->customData()->value(QStringLiteral("KPXC_DECRYPTION_TIME_PREFERENCE")),
+             QStringLiteral("100"));
+
+    QVERIFY2(db->save(Database::Atomic, {}, &error), qPrintable(error));
+    reopened = QSharedPointer<Database>::create();
+    QVERIFY2(reopened->open(m_dbFile.fileName(), key, &error), qPrintable(error));
+    QCOMPARE(reopened->kdf()->uuid(), KeePass2::KDF_AES_KDBX4);
 }
 
 void TestGuiModernQuick::testApplicationSettings()
@@ -2309,6 +2569,22 @@ void TestGuiModernQuick::testScreenshots()
             QTest::qWait(300);
             QVERIFY(m_mainWindow->grab().save(
                 QDir(dir).absoluteFilePath(QStringLiteral("quick-database-settings-2-%1.png").arg(theme))));
+            // Security tab: credentials (password being changed, additional protection shown), then the
+            // advanced encryption settings
+            item("modernQuickDatabaseSettings")->setProperty("tab", QStringLiteral("security"));
+            QMetaObject::invokeMethod(item("modernQuickSecurityChange_password"), "clicked");
+            QMetaObject::invokeMethod(item("modernQuickSecurityAdditional"), "clicked");
+            settingsFlick->setProperty("contentY", 0);
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-database-security-%1.png").arg(theme))));
+            item("modernQuickDatabaseSecurity")->setProperty("advanced", true);
+            QTest::qWait(100);
+            settingsFlick->setProperty("contentY",
+                                       settingsFlick->property("contentHeight").toReal() - settingsFlick->height());
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-database-security-2-%1.png").arg(theme))));
         }
         bridge()->closePage();
 

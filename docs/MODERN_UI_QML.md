@@ -58,11 +58,16 @@ security properties. The first step is already implemented on the branch `featur
 |---|---|
 | ![Reports, health check](screenshots/quick-reports-light.png) | ![Reports, statistics](screenshots/quick-reports-statistics-dark.png) |
 
-**Database settings** (credentials and encryption open the standard page):
+**Database settings** (General and Security tabs; Remote Sync, Browser Integration and KeeShare open the
+standard page):
 
 | General | Storage, history, icons |
 |---|---|
 | ![Database settings](screenshots/quick-database-settings-light.png) | ![Database settings, continued](screenshots/quick-database-settings-2-dark.png) |
+
+| Security: credentials | Security: encryption (advanced) |
+|---|---|
+| ![Database credentials](screenshots/quick-database-security-light.png) | ![Encryption settings](screenshots/quick-database-security-2-dark.png) |
 
 **Settings** (every page of the standard settings: General, Security, Browser Integration, SSH Agent,
 KeeShare, Shortcuts):
@@ -176,8 +181,8 @@ What works now:
 - **Top bar:** open, save, lock, password generator (opens in a small window), search field with the search
   options and help, New Entry, and one tab per open database.
 - **Reports** (sidebar): health check, statistics, passkeys and browser statistics, with row actions.
-- **Database settings** (sidebar): General and custom icons. Credentials and encryption open the standard
-  page.
+- **Database settings** (sidebar): General and custom icons; Security with the database credentials
+  (password, key file, challenge-response) and the encryption settings (basic and advanced).
 - **Settings** (sidebar): every page of the standard settings, as tabs: General, Security, Browser
   Integration, SSH Agent, KeeShare and Shortcuts.
 - Copy toast with "Clear now", light/dark, and one QML engine shared by all open database tabs.
@@ -223,8 +228,7 @@ flowchart LR
 of the `DatabaseWidget` constructor. In `modern-quick` mode it creates a `QuickDatabaseView`, a
 `QQuickWidget` that loads `qrc:/modernquick/DatabaseView.qml`. If the scene loads, the Widgets columns are
 hidden. If it does not (missing Qt Quick plugin, QML error), they stay visible and a warning is logged.
-That is the runtime fallback. The unlock page and the security-sensitive settings (database credentials,
-encryption) stay Widgets pages of the same `DatabaseWidget` stack.
+That is the runtime fallback. The unlock page stays a Widgets page of the same `DatabaseWidget` stack.
 
 **One contract.** `QuickBridge` is the only object QML talks to:
 
@@ -311,8 +315,22 @@ is offline.
 `DatabaseSettingsWidgetGeneral` (name, description, default username, unlock-screen name/color/icon, recycle
 bin with the same delete-or-keep question, compression, history limits with truncation, autosave delay) and
 manages custom icons as `DatabaseSettingsWidgetMaintenance` (delete selected with the in-use confirmation,
-purge unused). **Database credentials and encryption settings are not reimplemented**: they are
-security-sensitive and open the standard page, as do Remote Sync, Browser Integration and KeeShare.
+purge unused). Remote Sync, Browser Integration and KeeShare open the standard page.
+
+**Database credentials and encryption (security-sensitive, needs maintainer review).** The Security tab is
+`QuickDatabaseSecurity` with `DatabaseSecurity.qml`. Only the widgets are replaced; nothing about the
+cryptography is decided in the fork:
+
+| Rule | How |
+|---|---|
+| Same save logic | `saveCredentials()` follows `DatabaseSettingsWidgetDatabaseKey::saveSettings()` step by step: unchanged key returns early, the three components keep / remove / edit like `KeyComponentWidget`'s pages, `PasswordKey` / `FileKey` / `ChallengeResponseKey` are created the same way, then `setKey(newKey, true, false, false)`, the quick unlock reset and `markAsModified()`. `saveEncryption()` follows `DatabaseSettingsWidgetEncryption::saveSettings()`: basic mode benchmarks the current KDF and stores the decryption time; advanced mode sets the cipher, removes the stored time and calls `changeKdf()`. Order as `DatabaseSettingsDialog::save()`: General, credentials, encryption. |
+| Same warnings and confirmations | No password set (same `QMessageBox`, Cancel by default), minimum password quality, weak password, passwords do not match, key file errors and old format, the database as its own key file, a `.kdbx` key file, hardware key not found or without challenge-response, no key at all, too many Argon2 rounds, too few AES-KDF rounds, KDF unchanged. All texts are the standard pages' own, so their translations apply. |
+| Only the standard choices | Ciphers from `KeePass2::CIPHERS`, KDFs from `KDBX4_KDFS` / `KDBX3_KDFS`, the ranges of the standard spin boxes; anything else sent by QML is refused or clamped. The format selector is locked when the database needs KDBX 4, as in the standard page. |
+| The new password only lives in its inputs | The password and its confirmation are masked `PlainInput`s. QML passes the *items* to C++ (`passwordQuality`, `secretsMatch`, `copySecret` for the generator, `save`), which reads their `text`; the session has no password property and returns no secret. Leaving the editor clears both inputs, as the standard widget does on cancel; locking closes the page and destroys them. |
+| Untouched means unchanged | Saving the database settings without touching the Security tab does not change the key or re-transform it (tested). |
+
+Hardware keys are detected on request (`YubiKey::findValidKeysAsync()`), as the standard widget does when its
+editor opens; there is a refresh button but no hot-plug listener.
 
 **Application settings.** `QuickSettings` shows every page of the standard settings as tabs. General and
 Security use the same `Config` keys and the rules of `ApplicationSettingsWidget`: inverted keys, settings
@@ -447,7 +465,7 @@ The sizes are rough relative estimates, not commitments.
 | **Q2** | Entry and group editors in QML, including SSH agent, one-time password, passkey (metadata, remove, import), colors, properties and plugin data. Only KeeShare stays in the standard editor (same commit logic as the standard editors) | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
 | **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine; password generator (popup and window). Still to do: custom Controls style, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **mostly done** |
 | **Q4** | Unlock screen | **Yes**: authentication, key file, YubiKey, Touch ID | Explicit maintainer approval; same `DatabaseOpenWidget` logic behind a bridge | M |
-| **Q5** | Top bar and tabs, search field, reports, database settings (General, custom icons), application settings (all pages). Database credentials and encryption stay in the standard pages | Settings pages touch security options (same keys and rules as the standard pages) | Feature parity with the pages they replace | XL, **implemented** (except credentials/encryption) |
+| **Q5** | Top bar and tabs, search field, reports, database settings (General, custom icons, credentials, encryption), application settings (all pages). Remote Sync, Browser Integration and KeeShare database settings stay in the standard page | **Yes**: database credentials and encryption (same save logic and warnings as the standard pages); settings touch security options | Feature parity with the pages they replace; credentials round trip tested. **Needs maintainer review** | XL, **implemented** |
 | **Q6** | Window shell: `QQuickWindow` instead of `QMainWindow`, native menu bar, tray, dialogs | Window capture protection, auto-type focus | Classic still available. Decide whether Widgets can be dropped from the Modern build | XL |
 
 Classic stays the default throughout. Dropping Qt Widgets entirely is only realistic after Q6, and only if
@@ -499,8 +517,11 @@ and dark, and the theme editor dialog. Since Q3/Q5 it also covers the password g
 trip, generated value only in inputs), the top bar (actions, search mirroring, tabs, standalone generator
 window), the reports (statistics equal `DatabaseStats`, no password in any row, exclude/include, edit opens
 the QML editor, navigation and locking close the page), the database settings (every General field saved,
-history truncation, recycle bin question, icon purge and in-use deletion, credentials opening the standard
-page) and the application settings (same keys, inverted values stored as booleans, ranges clamped, unknown
+history truncation, recycle bin question, icon purge and in-use deletion; credentials changed and the file
+reopened with the new password and key file while the old password fails, not-matching / weak / minimum
+quality / no password / no key / missing key file all refused without touching the key, the password in no
+QML property; encryption changed to ChaCha20 and Argon2id and reopened, the AES-KDF rounds warning cancelled
+and accepted, basic mode storing the decryption time) and the application settings (same keys, inverted values stored as booleans, ranges clamped, unknown
 ids ignored, minimize/lock rule, remembered databases removed, cancel keeps everything; the other pages:
 fonts, saving method, copy behavior, toolbar style, Auto-Type delays, browser options, KeeShare options and
 certificate, shortcut changes and discarded conflicts, shortcut capture rules), and the context

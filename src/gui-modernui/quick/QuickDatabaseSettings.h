@@ -23,6 +23,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "QuickDatabaseSecurity.h"
+
 class DatabaseWidget;
 
 namespace ModernUI
@@ -34,12 +36,14 @@ namespace ModernUI
      *
      * General settings load and save exactly as DatabaseSettingsWidgetGeneral::initialize()/saveSettings(),
      * and custom icon maintenance follows DatabaseSettingsWidgetMaintenance. Database credentials and
-     * encryption settings are security-sensitive and stay in the standard pages (openSecurity()), as do
-     * Remote Sync, Browser Integration and KeeShare (openStandard()).
+     * encryption settings are in security (QuickDatabaseSecurity). Remote Sync, Browser Integration and KeeShare
+     * stay in the standard pages (openRemoteSync(), openStandard()).
      *
      * save() form keys: name, description, defaultUsername, publicName, publicColor, publicIcon, recycleBin,
      * compression, historyMaxItemsEnabled, historyMaxItems, historyMaxSizeEnabled, historyMaxSize (MiB),
-     * autosaveEnabled, autosaveDelay (minutes).
+     * autosaveEnabled, autosaveDelay (minutes), security (see QuickDatabaseSecurity::save()). Saving follows
+     * DatabaseSettingsDialog::save(): general settings, then credentials, then encryption; when credentials or
+     * encryption are not saved, securityTab(tab) is emitted and the page stays open.
      */
     class QuickDatabaseSettings : public QObject
     {
@@ -48,6 +52,7 @@ namespace ModernUI
         Q_PROPERTY(QString filePath READ filePath CONSTANT)
         Q_PROPERTY(QVariantList customIcons READ customIcons NOTIFY customIconsChanged)
         Q_PROPERTY(ModernUI::QuickIconLibrary* icons READ icons CONSTANT)
+        Q_PROPERTY(ModernUI::QuickDatabaseSecurity* security READ security CONSTANT)
 
     public:
         explicit QuickDatabaseSettings(DatabaseWidget* dbWidget, int imageKey, QObject* parent = nullptr);
@@ -56,6 +61,7 @@ namespace ModernUI
         QString filePath() const;
         QVariantList customIcons() const;
         QuickIconLibrary* icons() const;
+        QuickDatabaseSecurity* security() const;
 
         Q_INVOKABLE bool save(const QVariantMap& form);
         Q_INVOKABLE QString pickColor(const QString& current);
@@ -63,7 +69,6 @@ namespace ModernUI
         Q_INVOKABLE void removeCustomIcons(const QStringList& uuids);
         Q_INVOKABLE void purgeUnusedCustomIcons();
         // Standard pages for the settings that are not in Qt Quick
-        Q_INVOKABLE void openSecurity();
         Q_INVOKABLE void openRemoteSync();
         Q_INVOKABLE void openStandard();
 
@@ -72,10 +77,15 @@ namespace ModernUI
         void customIconsChanged();
         // The page should close (saved, or a standard page took over)
         void finished();
+        // Credentials or encryption were not saved: the page shows that part ("credentials" | "encryption")
+        void securityTab(const QString& tab);
 
     private:
+        bool saveGeneral(const QVariantMap& form);
+
         QPointer<DatabaseWidget> m_dbWidget;
         QuickIconLibrary* m_icons;
+        QuickDatabaseSecurity* m_security;
     };
 } // namespace ModernUI
 

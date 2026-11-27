@@ -28,6 +28,7 @@
         <file>PasswordGenerator.qml</file>
         <file>Reports.qml</file>
         <file>DatabaseSettings.qml</file>
+        <file>DatabaseSecurity.qml</file>
         <file>Settings.qml</file>
         <file>ModernMenu.qml</file>
         <file>TopBar.qml</file>

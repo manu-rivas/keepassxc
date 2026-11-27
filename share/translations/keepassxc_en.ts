@@ -1891,6 +1891,41 @@ Are you sure you want to continue with this file?.</source>
     </message>
 </context>
 <context>
+    <name>DatabaseSecurity</name>
+    <message>
+        <source>Hide password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bad</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Poor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Weak</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Good</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Excellent</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>DatabaseSettingWidgetMetaData</name>
     <message>
         <source>Passwords</source>
@@ -2027,15 +2062,11 @@ Are you sure you want to continue with this file?.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Security and integrations</source>
+        <source>Integrations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Database credentials and encryption settings open in the standard settings, together with Remote Sync, Browser Integration and KeeShare. Unsaved changes on this page are discarded.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Credentials and encryption…</source>
+        <source>Remote Sync, Browser Integration and KeeShare open in the standard settings. Unsaved changes on this page are discarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -6,8 +6,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Database settings page: general settings and custom icon maintenance. Credentials, encryption and the
-// integrations open the standard pages.
+// Database settings page: general settings, custom icon maintenance and, in the Security tab, credentials and
+// encryption (DatabaseSecurity). Remote Sync, Browser Integration and KeeShare open the standard pages.
 Rectangle {
     id: view
     objectName: "modernQuickDatabaseSettings"
@@ -16,6 +16,8 @@ Rectangle {
     property string publicColor: ""
     property int publicIcon: -1
     property var selectedIcons: ({})
+    // "general" | "security"
+    property string tab: "general"
     color: pal.background
 
     function form() {
@@ -33,7 +35,8 @@ Rectangle {
             historyMaxSizeEnabled: historySizeToggle.checked,
             historyMaxSize: historySizeBox.value,
             autosaveEnabled: autosaveToggle.checked,
-            autosaveDelay: autosaveBox.value
+            autosaveDelay: autosaveBox.value,
+            security: securityPage.form()
         }
     }
     function save() { return view.settings.save(form()) }
@@ -58,6 +61,15 @@ Rectangle {
         autosaveToggle.checked = v.autosaveEnabled
         autosaveBox.value = v.autosaveDelay
         nameInput.forceActiveFocus()
+    }
+
+    // Credentials or encryption were not saved: show them (the reason was shown in a message box)
+    Connections {
+        target: view.settings
+        function onSecurityTab(which) {
+            view.tab = "security"
+            flick.contentY = 0
+        }
     }
 
     Keys.onPressed: (event) => {
@@ -194,7 +206,27 @@ Rectangle {
                 wrapMode: Text.NoWrap
             }
 
+            Segmented {
+                objectName: "modernQuickDatabaseSettingsTabs"
+                Layout.alignment: Qt.AlignHCenter
+                pal: view.pal
+                options: [{ value: "general", label: qsTr("General") },
+                          { value: "security", label: view.settings.security.texts.security }]
+                value: view.tab
+                onActivated: (v) => { view.tab = v; flick.contentY = 0 }
+            }
+
+            DatabaseSecurity {
+                id: securityPage
+                objectName: "modernQuickDatabaseSecurity"
+                visible: view.tab === "security"
+                Layout.fillWidth: true
+                security: view.settings.security
+                pal: view.pal
+            }
+
             Card {
+                visible: view.tab === "general"
                 title: qsTr("General")
                 iconName: "note"
                 Field {
@@ -233,6 +265,7 @@ Rectangle {
             }
 
             Card {
+                visible: view.tab === "general"
                 title: qsTr("Unlock screen")
                 iconName: "lock"
                 Caption { text: qsTr("Shown before the database is unlocked. Do not use sensitive information.") }
@@ -337,6 +370,7 @@ Rectangle {
             }
 
             Card {
+                visible: view.tab === "general"
                 title: qsTr("Storage")
                 iconName: "save"
                 SwitchRow {
@@ -367,6 +401,7 @@ Rectangle {
             }
 
             Card {
+                visible: view.tab === "general"
                 title: qsTr("History")
                 iconName: "history"
                 SwitchRow {
@@ -404,6 +439,7 @@ Rectangle {
 
             Card {
                 objectName: "modernQuickDatabaseSettingsIcons"
+                visible: view.tab === "general"
                 title: qsTr("Custom icons")
                 iconName: "image"
                 Caption {
@@ -470,23 +506,16 @@ Rectangle {
             }
 
             Card {
-                title: qsTr("Security and integrations")
-                iconName: "shield"
+                visible: view.tab === "general"
+                title: qsTr("Integrations")
+                iconName: "globe"
                 Caption {
-                    text: qsTr("Database credentials and encryption settings open in the standard settings, "
-                               + "together with Remote Sync, Browser Integration and KeeShare. "
+                    text: qsTr("Remote Sync, Browser Integration and KeeShare open in the standard settings. "
                                + "Unsaved changes on this page are discarded.")
                 }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 8
-                    TextButton {
-                        objectName: "modernQuickDatabaseSettingsSecurity"
-                        text: qsTr("Credentials and encryption…")
-                        iconName: "key"
-                        pal: view.pal
-                        onClicked: view.settings.openSecurity()
-                    }
                     TextButton {
                         objectName: "modernQuickDatabaseSettingsRemote"
                         text: qsTr("Remote Sync…")
