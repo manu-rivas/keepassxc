@@ -26,6 +26,8 @@
         <file>NumberBox.qml</file>
         <file>Dropdown.qml</file>
         <file>PasswordGenerator.qml</file>
+        <file>TopBar.qml</file>
+        <file>GeneratorWindow.qml</file>
         <file>TotpRing.qml</file>
     </qresource>
 </RCC>

@@ -34,6 +34,12 @@
 #include "gui-modernui/theme/Theme.h"
 #include "gui/SearchWidget.h"
 
+#include "config-keepassx.h"
+#include "gui-modernui/InterfaceMode.h"
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+#include "gui-modernui/quick/QuickTopBar.h"
+#endif
+
 namespace ModernUI::MainWindowChrome
 {
     namespace
@@ -106,7 +112,11 @@ namespace ModernUI::MainWindowChrome
             }
 
             // Idempotent: unchanged sheets and palettes are not re-applied (no restyle loops)
-            const auto sheet = theme.styleSheet();
+            auto sheet = theme.styleSheet();
+            if (toolBar->property("modernQuickChrome").toBool()) {
+                // The Qt Quick top bar fills the toolbar edge to edge
+                sheet += QStringLiteral("\nQToolBar { padding: 0px; margin: 0px; border: none; spacing: 0px; }");
+            }
             if (toolBar->styleSheet() != sheet) {
                 toolBar->setStyleSheet(sheet);
             }
@@ -206,6 +216,21 @@ namespace ModernUI::MainWindowChrome
         if (!toolBar) {
             return;
         }
+
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        // Qt Quick renderer: the top bar is a QML scene driving the same actions and search widget
+        if (currentMode() == InterfaceMode::ModernQuick) {
+            QuickChrome::install(toolBar, tabWidget);
+            if (!toolBar->property("modernChrome").toBool()) {
+                toolBar->setProperty("modernChrome", true);
+                new ThemeWatcher(toolBar);
+            }
+            toolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            styleToolBar(toolBar);
+            styleMessageWidgets(toolBar->window());
+            return;
+        }
+#endif
 
         if (!toolBar->property("modernChrome").toBool()) {
             toolBar->setProperty("modernChrome", true);

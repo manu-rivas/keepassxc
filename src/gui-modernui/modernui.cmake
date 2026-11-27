@@ -34,6 +34,8 @@ if(KPXC_FEATURE_MODERNUI_QUICK)
             gui-modernui/quick/QuickGroupEditor.cpp
             gui-modernui/quick/QuickIconLibrary.cpp
             gui-modernui/quick/QuickPasswordGenerator.cpp
+            gui-modernui/quick/QuickPanel.cpp
+            gui-modernui/quick/QuickTopBar.cpp
             gui-modernui/quick/QuickImageProvider.cpp
             gui-modernui/quick/QuickTheme.cpp
             gui-modernui/quick/QuickThemeEditor.cpp

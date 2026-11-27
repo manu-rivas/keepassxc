@@ -31,7 +31,9 @@
 #include <QQuickWidget>
 #include <QSignalSpy>
 #include <QSplitter>
+#include <QTabBar>
 #include <QTest>
+#include <QToolBar>
 
 #include "browser/BrowserService.h"
 #include "config-keepassx-tests.h"
@@ -49,8 +51,10 @@
 #include "gui-modernui/quick/QuickDatabaseView.h"
 #include "gui-modernui/quick/QuickEntryEditor.h"
 #include "gui-modernui/quick/QuickGroupEditor.h"
+#include "gui-modernui/quick/QuickPanel.h"
 #include "gui-modernui/quick/QuickTheme.h"
 #include "gui-modernui/quick/QuickThemeEditor.h"
+#include "gui-modernui/quick/QuickTopBar.h"
 #include "gui-modernui/quick/SecretText.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
@@ -61,6 +65,7 @@
 #include "gui/DatabaseWidget.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
+#include "gui/SearchWidget.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
@@ -111,6 +116,9 @@ private slots:
     void testGroupEditorPropertiesAndPluginData();
     void testGroupEditorCloneCancel();
     void testGroupEditorIconToChildren();
+    void testTopBarActionsAndSearch();
+    void testTopBarTabs();
+    void testStandaloneGenerator();
     void testContextMenus();
     void testGroupExpansionPersisted();
     void testMoveEntryToGroup();
@@ -1251,6 +1259,107 @@ void TestGuiModernQuick::testGroupEditorIconToChildren()
     }
 }
 
+void TestGuiModernQuick::testTopBarActionsAndSearch()
+{
+    // The toolbar holds the QML top bar (and the existing SearchWidget, with no size)
+    auto toolBar = m_mainWindow->findChild<QToolBar*>(QStringLiteral("toolBar"));
+    QVERIFY(toolBar);
+    auto panel = toolBar->findChild<ModernUI::QuickPanel*>(QStringLiteral("modernQuickTopBar"));
+    QVERIFY(panel);
+    QVERIFY(panel->rootItem());
+    auto chrome = toolBar->findChild<ModernUI::QuickChrome*>();
+    QVERIFY(chrome);
+    const auto actions = chrome->actions();
+    QVERIFY(actions.value(QStringLiteral("actionEntryNew")).toMap().value("enabled").toBool());
+    QVERIFY(actions.value(QStringLiteral("actionLockDatabaseToolbar")).toMap().value("enabled").toBool());
+    QVERIFY(chrome->searchEnabled());
+    QTRY_VERIFY(panel->rootItem()->isVisible());
+    QVERIFY(findItem(panel->rootItem(), QStringLiteral("modernQuickTopBar_actionEntryNew"))->isVisible());
+
+    // New Entry triggers the existing action, which opens the QML editor
+    chrome->trigger(QStringLiteral("actionEntryNew"));
+    QTRY_VERIFY(bridge()->editor());
+    QVERIFY(bridge()->editor()->creating());
+    QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
+    QTRY_VERIFY(!bridge()->editor());
+
+    // Typing in the QML field searches through the existing SearchWidget
+    auto searchInput = findItem(panel->rootItem(), QStringLiteral("modernQuickSearch"));
+    QVERIFY(searchInput);
+    chrome->setSearchText(QStringLiteral("Demo Bank"));
+    QTRY_VERIFY(m_dbWidget->isSearchActive());
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 1);
+    // Escape is handled by SearchWidget: the search is cleared and the field follows
+    chrome->searchKey(Qt::Key_Escape, Qt::NoModifier);
+    QTRY_VERIFY(!m_dbWidget->isSearchActive());
+    QTRY_COMPARE(searchInput->property("text").toString(), QString());
+
+    // Focusing the search (Cmd+F) moves focus to the QML field. Focus events need an active window, which a
+    // busy desktop may refuse to the test (as for testgui); the check is skipped then.
+    m_mainWindow->activateWindow();
+    if (QTest::qWaitForWindowActive(m_mainWindow.data(), 2000)) {
+        QSignalSpy focusSpy(chrome, &ModernUI::QuickChrome::focusSearchRequested);
+        m_mainWindow->findChild<SearchWidget*>()->focusSearch();
+        QTRY_VERIFY(focusSpy.count() > 0);
+        QTRY_VERIFY(searchInput->hasActiveFocus());
+    } else {
+        qWarning("main window not active: search focus check skipped");
+    }
+
+    // Locking disables the search and the database actions
+    chrome->trigger(QStringLiteral("actionLockDatabaseToolbar"));
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    QTRY_VERIFY(!chrome->searchEnabled());
+    QVERIFY(!chrome->actions().value(QStringLiteral("actionEntryNew")).toMap().value("enabled").toBool());
+}
+
+void TestGuiModernQuick::testTopBarTabs()
+{
+    auto chrome = m_mainWindow->findChild<ModernUI::QuickChrome*>();
+    QVERIFY(chrome);
+    QCOMPARE(chrome->tabs().size(), 1);
+    // The Widgets tab bar stays hidden; the top bar shows the tabs from two databases on
+    TemporaryFile second;
+    QVERIFY(second.copyFromFile(QDir(KEEPASSX_TEST_DATA_DIR).absoluteFilePath("ModernUIDemo.kdbx")));
+    m_mainWindow->openDatabase(second.fileName(), QStringLiteral("a"));
+    QTRY_COMPARE(m_tabWidget->count(), 2);
+    QTRY_COMPARE(chrome->tabs().size(), 2);
+    QTRY_VERIFY(!m_tabWidget->tabBar()->isVisible());
+    QCOMPARE(chrome->currentTab(), 1);
+    chrome->selectTab(0);
+    QCOMPARE(m_tabWidget->currentIndex(), 0);
+    QTRY_COMPARE(chrome->currentTab(), 0);
+    chrome->closeTab(1);
+    QTRY_COMPARE(m_tabWidget->count(), 1);
+    QTRY_COMPARE(chrome->tabs().size(), 1);
+}
+
+void TestGuiModernQuick::testStandaloneGenerator()
+{
+    auto chrome = m_mainWindow->findChild<ModernUI::QuickChrome*>();
+    QVERIFY(chrome);
+    chrome->trigger(QStringLiteral("actionPasswordGenerator"));
+    QPointer<ModernUI::QuickGeneratorDialog> dialog = m_mainWindow->findChild<ModernUI::QuickGeneratorDialog*>();
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->isVisible());
+    auto panel = dialog->findChild<ModernUI::QuickPanel*>();
+    QVERIFY(panel && panel->rootItem());
+    QTRY_VERIFY(!findItem(panel->rootItem(), QStringLiteral("modernQuickGeneratorOutput"))
+                     ->property("text")
+                     .toString()
+                     .isEmpty());
+    // No target input: no "Use password" button
+    QVERIFY(!findItem(panel->rootItem(), QStringLiteral("modernQuickGeneratorUse"))->isVisible());
+    // A second request raises the same window
+    chrome->trigger(QStringLiteral("actionPasswordGenerator"));
+    QCOMPARE(m_mainWindow->findChildren<ModernUI::QuickGeneratorDialog*>().size(), 1);
+    dialog->close();
+    QTRY_VERIFY(!dialog);
+    // Give the main window back its activation for the keyboard tests that follow
+    m_mainWindow->activateWindow();
+    QTest::qWaitForWindowActive(m_mainWindow.data(), 2000);
+}
+
 void TestGuiModernQuick::testContextMenus()
 {
     selectEntry(QStringLiteral("Git Hosting"));
@@ -1485,6 +1594,9 @@ void TestGuiModernQuick::testGeneratedPalettesAreReadable()
     QVERIFY(Appearance::current().hasPanelColors(true));
     dialog->close();
     QTRY_VERIFY(!dialog);
+    // Give the main window back its activation for the keyboard tests that follow
+    m_mainWindow->activateWindow();
+    QTest::qWaitForWindowActive(m_mainWindow.data(), 2000);
 }
 
 void TestGuiModernQuick::testThemeEditorDialog()
@@ -1561,6 +1673,25 @@ void TestGuiModernQuick::testScreenshots()
         selectEntry(QStringLiteral("Git Hosting"));
         QTest::qWait(300);
         QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-%1.png").arg(theme))));
+        {
+            // Two open databases: tabs in the top bar
+            TemporaryFile second;
+            QVERIFY(second.copyFromFile(QDir(KEEPASSX_TEST_DATA_DIR).absoluteFilePath("ModernUIDemo.kdbx")));
+            m_mainWindow->openDatabase(second.fileName(), QStringLiteral("a"));
+            QTRY_COMPARE(m_tabWidget->count(), 2);
+            QTRY_VERIFY(!m_tabWidget->databaseWidgetFromIndex(1)->isLocked());
+            QTest::qWait(500);
+            QVERIFY(
+                m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-tabs-%1.png").arg(theme))));
+            m_tabWidget->closeDatabaseTab(1);
+            QTRY_COMPARE(m_tabWidget->count(), 1);
+            auto generator = ModernUI::QuickGeneratorDialog::open(m_mainWindow.data());
+            QTest::qWait(500);
+            QVERIFY(generator->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-generator-window-%1.png").arg(theme))));
+            generator->close();
+            QTest::qWait(200);
+        }
 
         emit clipboard() -> updateCountdown(70, QStringLiteral("Clearing the clipboard in 7 seconds…"));
         QTest::qWait(500);

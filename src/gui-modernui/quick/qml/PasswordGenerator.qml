@@ -328,8 +328,8 @@ Popup {
                     id: wordListBox
                     Layout.fillWidth: true
                     pal: popup.pal
-                    model: popup.generator.wordLists.map(w => w.label)
-                    currentIndex: Math.max(0, popup.generator.wordLists.findIndex(w => w.value === popup.wordList))
+                    model: popup.generator ? popup.generator.wordLists.map(w => w.label) : []
+                    currentIndex: popup.generator ? Math.max(0, popup.generator.wordLists.findIndex(w => w.value === popup.wordList)) : 0
                     Accessible.name: qsTr("Word list")
                     onActivated: (i) => popup.change("wordList", popup.generator.wordLists[i].value)
                 }
