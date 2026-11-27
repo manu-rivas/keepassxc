@@ -232,6 +232,8 @@ Rectangle {
                     objectName: "modernQuickGroupEditorNotes"
                     Layout.fillWidth: true
                     padding: 0
+                    leftPadding: 0
+                    rightPadding: 0
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     font: theme.bodyFont

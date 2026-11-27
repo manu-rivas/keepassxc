@@ -560,7 +560,7 @@ Rectangle {
                         property bool revealed: false
 
                         Layout.fillWidth: true
-                        implicitHeight: 64
+                        implicitHeight: Math.max(64, fieldColumn.implicitHeight + 22)
 
                         Component.onCompleted: {
                             nameInput.text = name
@@ -578,6 +578,7 @@ Rectangle {
                             color: nameInput.activeFocus || valueInput.activeFocus ? view.pal.accent : view.pal.textSecondary
                         }
                         Column {
+                            id: fieldColumn
                             anchors.left: parent.left
                             anchors.leftMargin: 48
                             anchors.right: fieldActions.left
@@ -595,23 +596,55 @@ Rectangle {
                                 Accessible.name: qsTr("Field name")
                                 onTextEdited: view.markEdited()
                             }
-                            PlainInput {
+                            // Multi-line, as upstream's attribute editor (QPlainTextEdit): Return adds a line.
+                            // A protected value stays in this input while hidden but can only be edited once
+                            // revealed, as in EditEntryWidget; the mask below never contains the value.
+                            TextArea {
                                 id: valueInput
                                 objectName: "modernQuickFieldValue"
+                                readonly property bool masked: fieldRow.isProtected && !fieldRow.revealed
                                 width: parent.width
-                                pal: view.pal
-                                secret: fieldRow.isProtected
-                                revealed: fieldRow.revealed
+                                visible: !masked
+                                padding: 0
+                                leftPadding: 0
+                                rightPadding: 0
+                                topPadding: 2
+                                bottomPadding: 2
+                                wrapMode: TextEdit.Wrap
+                                selectByMouse: true
+                                font: fieldRow.isProtected ? theme.monoFont : theme.bodyFont
+                                color: view.pal.cardText
+                                selectionColor: Qt.rgba(view.pal.accent.r, view.pal.accent.g, view.pal.accent.b, 0.35)
+                                selectedTextColor: view.pal.cardText
                                 placeholderText: qsTr("Value")
+                                placeholderTextColor: view.pal.textTertiary
+                                inputMethodHints: fieldRow.isProtected
+                                                  ? (Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
+                                                  : Qt.ImhNone
+                                background: null
                                 Accessible.name: nameInput.text.length > 0 ? nameInput.text : qsTr("Field value")
-                                onTextEdited: view.markEdited()
+                                onTextChanged: if (activeFocus) view.markEdited()
+                            }
+                            Text {
+                                objectName: "modernQuickFieldMask"
+                                visible: valueInput.masked
+                                width: parent.width
+                                topPadding: 2
+                                bottomPadding: 2
+                                text: valueInput.length > 0 ? "••••••••" : qsTr("Show the value to edit it")
+                                font: theme.bodyFont
+                                color: valueInput.length > 0 ? view.pal.cardText : view.pal.textTertiary
+                                Accessible.role: Accessible.StaticText
+                                Accessible.name: qsTr("Hidden value")
+                                TapHandler { onDoubleTapped: fieldRow.revealed = true }
                             }
                         }
                         Row {
                             id: fieldActions
                             anchors.right: parent.right
                             anchors.rightMargin: 10
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top // stays on the first line of a multi-line value
+                            anchors.topMargin: (64 - height) / 2
                             spacing: 2
                             IconButton {
                                 visible: fieldRow.isProtected
@@ -710,6 +743,8 @@ Rectangle {
                             objectName: "modernQuickEditorNotes"
                             width: parent.width
                             padding: 0
+                            leftPadding: 0
+                            rightPadding: 0
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
                             font: theme.bodyFont

@@ -168,7 +168,8 @@ What works now:
   notes, tags, metadata and expiry warning. A short fade plays when the selection changes.
 - **Entry editor** (new and edit), in the details column: big title with avatar, then cards for login
   (username, password with reveal, generator and strength meter), website, custom fields (add, rename,
-  protect, reveal, remove), notes, tags (chips with suggestions) and expiry (switch, date, 1/3/6/12-month
+  protect, reveal, remove; values can span several lines, and a protected value is masked and only
+  editable once revealed, as in the standard editor), notes, tags (chips with suggestions) and expiry (switch, date, 1/3/6/12-month
   presets). Below them, collapsible sections: **Icon** (standard and custom icons, add an image),
   **Attachments** (add, open, save, rename, remove), **Auto-Type** (on/off, custom sequence, window
   associations), **Browser Integration** (per-entry options; options set by the group are locked),
@@ -519,7 +520,7 @@ same selection model; no secret is reachable from QML (masked and revealed); the
 default and re-masked on selection change; the toast follows the clipboard countdown; locking clears the
 details; theme changes reach QML. The entry editor opens for edit and for new entries, cancel asks only when
 modified, save updates the entry with a history item and keeps the TOTP settings, new entries are created
-in the current group with expiry, invalid custom fields and dates are rejected, secrets live only in the
+in the current group with expiry, invalid custom fields and dates are rejected, multi-line field values load, edit and save intact, secrets live only in the
 masked input, and locking closes the editor. It also covers context-menu requests, persisted group expansion,
 copy and move to another group, type-ahead and Home/End/Down keys, editor icon, Auto-Type, browser options,
 attachments and history restore/delete, the discard prompt when the selection changes, the group editor

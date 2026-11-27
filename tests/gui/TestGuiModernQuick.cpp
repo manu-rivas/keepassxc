@@ -113,6 +113,7 @@ private slots:
     void testThemeFollowsApplicationTheme();
     void testEditorOpensForEditAndNew();
     void testEditorSave();
+    void testEditorMultilineFields();
     void testEditorCreatesEntry();
     void testEditorValidation();
     void testEditorSecretsOnlyInInputs();
@@ -321,7 +322,7 @@ QStringList TestGuiModernQuick::qmlStringValues(bool skipTextInputs) const
 {
     QStringList values;
     auto collect = [&values, skipTextInputs](const QObject* object) {
-        if (skipTextInputs && object->inherits("QQuickTextInput")) {
+        if (skipTextInputs && (object->inherits("QQuickTextInput") || object->inherits("QQuickTextEdit"))) {
             return;
         }
         const auto meta = object->metaObject();
@@ -620,6 +621,71 @@ void TestGuiModernQuick::testEditorSave()
     QCOMPARE(entry->totpSettings()->key, totpKey);
     QVERIFY(m_dbWidget->database()->isModified());
     QCOMPARE(m_dbWidget->currentSelectedEntry(), entry);
+}
+
+void TestGuiModernQuick::testEditorMultilineFields()
+{
+    // Synthetic multi-line values, one plain and one protected
+    auto entry = m_dbWidget->database()->rootGroup()->entries().first();
+    const auto codes = QStringLiteral("code-1111\ncode-2222");
+    const auto secret = QStringLiteral("synthetic-line-1\nsynthetic-line-2");
+    entry->attributes()->set(QStringLiteral("Recovery codes"), codes);
+    entry->attributes()->set(QStringLiteral("Secret block"), secret, true);
+    openEditor(entry->title());
+
+    QQuickItem* codesRow = nullptr;
+    QQuickItem* secretRow = nullptr;
+    // Repeater delegates are children in the item tree only
+    std::function<void(QQuickItem*, QList<QQuickItem*>&)> collectRows = [&](QQuickItem* from, auto& rows) {
+        for (auto child : from->childItems()) {
+            if (child->objectName() == QStringLiteral("modernQuickEditorField")) {
+                rows << child;
+            }
+            collectRows(child, rows);
+        }
+    };
+    auto findRows = [&] {
+        QList<QQuickItem*> rows;
+        collectRows(item("modernQuickEditor"), rows);
+        for (auto row : rows) {
+            const auto name = findItem(row, "modernQuickFieldName")->property("text").toString();
+            if (name == QStringLiteral("Recovery codes")) {
+                codesRow = row;
+            } else if (name == QStringLiteral("Secret block")) {
+                secretRow = row;
+            }
+        }
+        return codesRow && secretRow;
+    };
+    QTRY_VERIFY(findRows());
+
+
+    // The whole value is loaded and shown on several lines
+    auto codesInput = findItem(codesRow, "modernQuickFieldValue");
+    QCOMPARE(codesInput->property("text").toString(), codes);
+    QVERIFY(codesInput->property("lineCount").toInt() >= 2);
+    QTRY_VERIFY(codesRow->height() > 64);
+
+    // A hidden protected value is masked and not editable until revealed
+    auto secretInput = findItem(secretRow, "modernQuickFieldValue");
+    QVERIFY(!secretInput->isVisible());
+    QVERIFY(findItem(secretRow, "modernQuickFieldMask")->isVisible());
+    QVERIFY(!qmlStringValues(true).join(QStringLiteral("|")).contains(QStringLiteral("synthetic-line")));
+    secretRow->setProperty("revealed", true);
+    QTRY_VERIFY(secretInput->isVisible());
+    QCOMPARE(secretInput->property("text").toString(), secret);
+
+    // Return adds a line
+    codesInput->forceActiveFocus();
+    codesInput->setProperty("cursorPosition", codes.size());
+    QTest::keyClick(quickView()->quickWidget(), Qt::Key_Return);
+    QTest::keyClicks(quickView()->quickWidget(), QStringLiteral("code-3333"));
+    QVERIFY(bridge()->editor()->property("modified").toBool());
+
+    QVERIFY(saveEditor());
+    QCOMPARE(entry->attributes()->value(QStringLiteral("Recovery codes")), codes + QStringLiteral("\ncode-3333"));
+    QCOMPARE(entry->attributes()->value(QStringLiteral("Secret block")), secret);
+    QVERIFY(entry->attributes()->isProtected(QStringLiteral("Secret block")));
 }
 
 void TestGuiModernQuick::testEditorCreatesEntry()

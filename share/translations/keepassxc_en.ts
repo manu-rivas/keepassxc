@@ -4950,6 +4950,14 @@ Would you like to overwrite the existing attachment?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Show the value to edit it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hidden value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Hide value</source>
         <translation type="unfinished"></translation>
     </message>
