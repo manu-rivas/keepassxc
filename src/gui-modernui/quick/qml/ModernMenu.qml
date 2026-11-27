@@ -24,9 +24,16 @@ Menu {
     width: Math.max(220, Math.min(380, contentWidthHint + 10))
     property real contentWidthHint: 0
 
-    function show(items) {
+    // scenePos: the click in scene coordinates. The cursor position can't be used: under QQuickWidget the
+    // offscreen window doesn't know where it is on screen, so popup() without a position opens elsewhere.
+    function show(items, scenePos) {
         rebuild(items)
-        popup()
+        if (scenePos && scenePos.x >= 0 && scenePos.y >= 0 && menu.parent) {
+            const at = menu.parent.mapFromItem(null, scenePos.x, scenePos.y)
+            popup(at.x, at.y)
+        } else {
+            popup()
+        }
     }
     function rebuild(items) {
         for (const object of menu.created) {

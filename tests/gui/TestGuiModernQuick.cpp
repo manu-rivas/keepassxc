@@ -1675,13 +1675,18 @@ void TestGuiModernQuick::testContextMenus()
     auto model = qobject_cast<GroupModel*>(bridge()->groupModel());
     auto group = m_dbWidget->database()->rootGroup()->children().first();
     QSignalSpy groupSpy(m_dbWidget, &DatabaseWidget::groupContextMenuRequested);
-    bridge()->showGroupContextMenu(model->index(group));
+    // Opens where the click was (scene coordinates), not at the cursor
+    bridge()->showGroupContextMenu(model->index(group), QPointF(120, 140));
     QTRY_COMPARE(m_dbWidget->currentGroup(), group);
     QCOMPARE(groupSpy.count(), 0);
     QCOMPARE(menuSpy.count(), 2);
     auto newGroup = m_mainWindow->findChild<QAction*>(QStringLiteral("actionGroupNew"));
     QVERIFY(!find(menuSpy.last().first().toList(), plain(newGroup)).isEmpty());
     QTRY_VERIFY(menu->property("opened").toBool());
+    QCOMPARE(menuSpy.last().at(1).toPointF(), QPointF(120, 140));
+    auto menuItem = qobject_cast<QQuickItem*>(menu->property("contentItem").value<QObject*>());
+    QVERIFY(menuItem);
+    QTRY_COMPARE(menuItem->parentItem()->mapToScene(QPointF(0, 0)).toPoint(), QPoint(120, 140));
     // Locking closes an open menu
     m_dbWidget->database()->markAsClean();
     m_dbWidget->lock();

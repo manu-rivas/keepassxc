@@ -166,7 +166,7 @@ namespace ModernUI
         clipboard()->clearCopiedText();
     }
 
-    void QuickBridge::showEntryContextMenu(int row)
+    void QuickBridge::showEntryContextMenu(int row, const QPointF& scenePos)
     {
         if (!m_dbWidget || !selectRow(row)) {
             return;
@@ -179,7 +179,7 @@ namespace ModernUI
             emit m_dbWidget->entryContextMenuRequested(QCursor::pos());
             return;
         }
-        emit contextMenuRequested(items);
+        emit contextMenuRequested(items, scenePos);
     }
 
     void QuickBridge::triggerMenuItem(int id)
@@ -192,7 +192,7 @@ namespace ModernUI
         m_contextMenu->close();
     }
 
-    void QuickBridge::showGroupContextMenu(const QModelIndex& index)
+    void QuickBridge::showGroupContextMenu(const QModelIndex& index, const QPointF& scenePos)
     {
         auto selection = groupSelectionModel();
         if (!m_dbWidget || !selection || !index.isValid()) {
@@ -205,7 +205,7 @@ namespace ModernUI
             emit m_dbWidget->groupContextMenuRequested(QCursor::pos());
             return;
         }
-        emit contextMenuRequested(items);
+        emit contextMenuRequested(items, scenePos);
     }
 
     bool QuickBridge::isGroupExpanded(const QModelIndex& index) const

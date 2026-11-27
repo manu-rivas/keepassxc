@@ -71,7 +71,7 @@ Rectangle {
     }
     Connections {
         target: kpxc
-        function onContextMenuRequested(items) { contextMenu.show(items) }
+        function onContextMenuRequested(items, scenePos) { contextMenu.show(items, scenePos) }
         function onContextMenuDismissed() { contextMenu.close() }
     }
 

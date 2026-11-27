@@ -21,6 +21,7 @@
 #include <QAbstractItemModel>
 #include <QItemSelectionModel>
 #include <QObject>
+#include <QPointF>
 #include <QPointer>
 #include <QStringList>
 
@@ -181,8 +182,9 @@ namespace ModernUI
         // Clears the clipboard now (same as the clipboard timeout expiring)
         Q_INVOKABLE void clearClipboard();
         // Existing context menus of the main window, at the mouse position
-        Q_INVOKABLE void showEntryContextMenu(int row);
-        Q_INVOKABLE void showGroupContextMenu(const QModelIndex& index);
+        // scenePos: where the Qt Quick menu opens (the click, in scene coordinates); negative = at the cursor
+        Q_INVOKABLE void showEntryContextMenu(int row, const QPointF& scenePos = QPointF(-1, -1));
+        Q_INVOKABLE void showGroupContextMenu(const QModelIndex& index, const QPointF& scenePos = QPointF(-1, -1));
         // The Qt Quick context menu (a mirror of MainWindow's menu) picked an item, or closed
         Q_INVOKABLE void triggerMenuItem(int id);
         Q_INVOKABLE void contextMenuClosed();
@@ -204,7 +206,7 @@ namespace ModernUI
         void groupEditorChanged();
         void pageChanged();
         // Show the Qt Quick context menu with these items (see QuickContextMenu)
-        void contextMenuRequested(const QVariantList& items);
+        void contextMenuRequested(const QVariantList& items, const QPointF& scenePos);
         // Close the Qt Quick context menu (the database locks or is replaced)
         void contextMenuDismissed();
         // The group editor asked for the standard group editor (KeeShare, restriction key, properties)

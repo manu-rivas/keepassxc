@@ -183,7 +183,7 @@ Rectangle {
                         entries.forceActiveFocus()
                         entries.keyboardUsed = false
                         if (mouse.button === Qt.RightButton) {
-                            kpxc.showEntryContextMenu(entryRow.index)
+                            kpxc.showEntryContextMenu(entryRow.index, rowMouse.mapToItem(null, mouse.x, mouse.y))
                         } else {
                             kpxc.selectEntry(entryRow.index)
                             dragProxy.x = mouse.x - dragProxy.Drag.hotSpot.x

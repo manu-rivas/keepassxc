@@ -132,7 +132,7 @@ Rectangle {
                 // Existing group context menu (new, edit, delete, sort...)
                 TapHandler {
                     acceptedButtons: Qt.RightButton
-                    onTapped: kpxc.showGroupContextMenu(groupRow.modelIndex)
+                    onTapped: (point) => kpxc.showGroupContextMenu(groupRow.modelIndex, point.scenePosition)
                 }
                 // Drop an entry here to move it (hold Option/Alt to copy), through GroupModel's drop handling
                 DropArea {
