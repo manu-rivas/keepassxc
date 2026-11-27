@@ -28,6 +28,12 @@ security properties. The first step is already implemented on the branch `featur
 |---|---|
 | ![Qt Quick group editor, light](screenshots/quick-group-editor-light.png) | ![Qt Quick group editor, dark](screenshots/quick-group-editor-dark.png) |
 
+**Entry editor, advanced sections** (one-time password, passkey, SSH agent):
+
+| Light | Dark |
+|---|---|
+| ![Qt Quick editor advanced sections, light](screenshots/quick-editor-advanced-light.png) | ![Qt Quick editor advanced sections, dark](screenshots/quick-editor-advanced-dark.png) |
+
 **Theme editor** (palettes, generator, accent, per-area colors, contrast check, theme files):
 
 | Light | Dark |
@@ -113,12 +119,16 @@ What works now:
   presets). Below them, collapsible sections: **Icon** (standard and custom icons, add an image),
   **Attachments** (add, open, save, rename, remove), **Auto-Type** (on/off, custom sequence, window
   associations), **Browser Integration** (per-entry options; options set by the group are locked),
-  **History** (restore a previous version into the editor, delete one or all) and **Advanced** (exclude from
-  reports). Escape cancels, Ctrl+Return saves. Only SSH agent, colors and properties still open the standard
-  editor.
+  **History** (restore a previous version into the editor, delete one or all), **One-time password** (set
+  up, edit or remove; default, Steam or custom algorithm/step/digits), **Passkey** (website and username;
+  remove, or import with the existing importer), **SSH Agent** (key from an attachment or a file, fingerprint,
+  comment and public key, decrypt, add/remove/clear in the agent, agent options, and an inline Ed25519/ECDSA/RSA
+  key generator) and **Advanced** (exclude from reports, text and background colors, UUID and times, plugin
+  data). Escape cancels, Ctrl+Return saves. Nothing opens the standard editor any more.
 - **Group editor** (edit, new and clone), in the details column: icon and big name, notes, expiry, search and
   Auto-Type as Inherit/On/Off, default Auto-Type sequence, icon (optionally applied to subgroups and
-  entries) and browser integration options. Only KeeShare and properties open the standard editor.
+  entries), browser integration options, and properties (UUID, times, plugin data). Only KeeShare, in builds
+  that include it, opens the standard editor.
 - **Theme editor** (*Appearance* in the sidebar): start from a palette, generate light and dark palettes
   from any color, choose the accent, fine-tune each area, adjust density, corners, avatars and the second
   line, see a live contrast report, and import/export `.kpxctheme` files.
@@ -197,6 +207,27 @@ the editor without saving. Attachments are edited on a copy and committed with t
 upstream's `EntryAttachments::openAttachment()` (same temporary-file handling as the standard editor).
 History deletions are applied before the update, as `commitEntry()` does; restoring loads the old values
 into the editor and is committed by Save.
+
+**Advanced sections.** They reuse upstream's code paths and add no logic of their own:
+
+- *SSH agent*: `KeeAgentSettings` (written with `toEntry()` after the attachments, as `updateEntryData()`
+  does), `toOpenSSHKey()` with the username and the password read from its input in C++, `sshAgent()` for
+  add/remove/clear, and `OpenSSHKeyGen` for new keys. A new key goes into the attachments being edited, named
+  as the standard editor names it. Only public data reaches QML: fingerprint, comment and public key.
+- *One-time password*: the rules of `TotpSetupDialog::saveSettings()` (Base32 check, Steam/custom settings,
+  legacy format upgraded only for custom settings). The secret is filled into its masked input on demand and
+  read back in C++. It is written as the same attributes `Entry::setTotp()` writes, inside the single update:
+  `setTotp()` opens its own update and cannot be nested, so the result is one history item, as with the
+  standard editor.
+- *Passkey*: relying party and username only. The private key never leaves the entry. Removal calls
+  `Entry::removePasskey()` on save; import saves, closes the editor and runs the existing `PasskeyImporter`
+  on the selected entry.
+- *Colors, properties, plugin data*: `setForegroundColor()`/`setBackgroundColor()`, the native color dialog,
+  and the plugin-data removal confirmation of `EditWidgetProperties`, applied on save.
+
+**Passkeys are preserved.** `EntryAttributes::customKeys()` leaves out the passkey attributes, so the editors
+read `keys()` to find the attributes they must keep. Before this fix, saving an entry with a passkey in either
+Modern editor (Widgets or Qt Quick) dropped the passkey. Both editors now have a regression test.
 
 **Group editor.** `DatabaseView` also redirects the standard group editor. Because `EditGroupWidget` does
 not expose the group it loaded, an edit is taken as the current group (that is what
@@ -308,7 +339,7 @@ The sizes are rough relative estimates, not commitments.
 |---|---|---|---|---|
 | **Q0** | Build option, `modern-quick` mode, bridge skeleton | No | Default builds unchanged; selection tests | S, **done** |
 | **Q1** | Three-column view: navigation, list, details, copy, TOTP display, toast, theme | Display of secrets (handled by `SecretText`) | Shared selection, no secret reachable from QML, renders in light/dark | M, **done** |
-| **Q2** | Entry and group editors in QML: everything except SSH agent, colors, properties, passkeys and KeeShare (same commit logic as the standard editors) | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
+| **Q2** | Entry and group editors in QML, including SSH agent, one-time password, passkey (metadata, remove, import), colors, properties and plugin data. Only KeeShare stays in the standard editor (same commit logic as the standard editors) | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
 | **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine. Still to do: custom Controls style, generator popup, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **partly done** |
 | **Q4** | Unlock screen | **Yes**: authentication, key file, YubiKey, Touch ID | Explicit maintainer approval; same `DatabaseOpenWidget` logic behind a bridge | M |
 | **Q5** | Top bar and tabs, search field, settings, database settings, reports | Settings pages touch security options | Feature parity with the pages they replace | XL |
@@ -353,11 +384,15 @@ in the current group with expiry, invalid custom fields and dates are rejected, 
 masked input, and locking closes the editor. It also covers context-menu requests, persisted group expansion,
 copy and move to another group, type-ahead and Home/End/Down keys, editor icon, Auto-Type, browser options,
 attachments and history restore/delete, the discard prompt when the selection changes, the group editor
-(edit, new, clone + cancel, empty name refused, icon applied to entries), two tabs sharing one engine, theme file
+(edit, new, clone + cancel, empty name refused, icon applied to entries, properties and plugin data), the
+one-time password (set up with custom settings in one history item, secret only in its input, invalid
+Base32 refused, remove), the SSH agent (key generation, public key info, settings round trip, no settings
+attachment for untouched entries; no real agent is contacted), colors and plugin data, and passkeys (kept
+on save, private key not reachable from QML, removal on save), two tabs sharing one engine, theme file
 round-trip and rejection of invalid or oversized files, readable contrast for generated palettes in light
 and dark, and the theme editor dialog.
 
-Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 36/36 and `ctest` 48/48 with
+Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 41/41 and `ctest` 48/48 with
 the option on (excluding `testgui`/`testguibrowser`, as in the main guide). The default build (option off)
 still builds and passes `testinterfacemode` and `testguimodernui`.
 
