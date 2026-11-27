@@ -24,6 +24,7 @@
 #include <QPointer>
 #include <QStringList>
 
+#include "QuickDatabaseSettings.h"
 #include "QuickEntryEditor.h"
 #include "QuickGroupEditor.h"
 #include "QuickPasswordGenerator.h"
@@ -86,6 +87,7 @@ namespace ModernUI
         // Full page shown over the entry list and details ("", "reports", "databaseSettings", "settings")
         Q_PROPERTY(QString page READ page NOTIFY pageChanged)
         Q_PROPERTY(ModernUI::QuickReports* reports READ reports NOTIFY pageChanged)
+        Q_PROPERTY(ModernUI::QuickDatabaseSettings* databaseSettings READ databaseSettings NOTIFY pageChanged)
 
     public:
         enum class Secret
@@ -131,6 +133,7 @@ namespace ModernUI
         QuickEntryEditor* editor() const;
         QString page() const;
         QuickReports* reports() const;
+        QuickDatabaseSettings* databaseSettings() const;
         int imageKey() const;
         QuickPasswordGenerator* generator() const;
         // Start editing in the Qt Quick editor (called when New/Edit is requested anywhere)
@@ -219,6 +222,7 @@ namespace ModernUI
         QPointer<QuickGroupEditor> m_groupEditor;
         QString m_page;
         QPointer<QuickReports> m_reports;
+        QPointer<QuickDatabaseSettings> m_databaseSettings;
     };
 } // namespace ModernUI
 

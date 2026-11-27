@@ -519,6 +519,9 @@ namespace ModernUI
         if (!m_dbWidget || m_dbWidget->isLocked()) {
             return;
         }
+        if (m_databaseSettings) {
+            closePage();
+        }
         if (m_reports) {
             m_reports->refresh();
         } else {
@@ -530,15 +533,19 @@ namespace ModernUI
 
     void QuickBridge::closePage()
     {
-        if (m_page.isEmpty() && !m_reports) {
+        if (m_page.isEmpty() && !m_reports && !m_databaseSettings) {
             return;
         }
-        auto reports = m_reports.data();
+        QList<QObject*> sessions{m_reports.data(), m_databaseSettings.data()};
         m_reports.clear();
+        m_databaseSettings.clear();
         m_page.clear();
         emit pageChanged();
-        if (reports) {
-            reports->deleteLater();
+        // The page is unloaded first; the sessions go once QML no longer references them
+        for (auto session : sessions) {
+            if (session) {
+                session->deleteLater();
+            }
         }
     }
 
@@ -552,6 +559,11 @@ namespace ModernUI
         return m_reports;
     }
 
+    QuickDatabaseSettings* QuickBridge::databaseSettings() const
+    {
+        return m_databaseSettings;
+    }
+
     int QuickBridge::imageKey() const
     {
         return m_imageKey;
@@ -559,9 +571,14 @@ namespace ModernUI
 
     void QuickBridge::openDatabaseSettings()
     {
-        if (m_dbWidget) {
-            m_dbWidget->switchToDatabaseSettings();
+        if (!m_dbWidget || m_dbWidget->isLocked()) {
+            return;
         }
+        closePage();
+        m_databaseSettings = new QuickDatabaseSettings(m_dbWidget, m_imageKey, this);
+        connect(m_databaseSettings, &QuickDatabaseSettings::finished, this, &QuickBridge::closePage);
+        m_page = QStringLiteral("databaseSettings");
+        emit pageChanged();
     }
 
     void QuickBridge::openAppearance()

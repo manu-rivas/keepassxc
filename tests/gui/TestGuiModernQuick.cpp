@@ -64,6 +64,7 @@
 #include "gui/Clipboard.h"
 #include "gui/DatabaseTabWidget.h"
 #include "gui/DatabaseWidget.h"
+#include "gui/Icons.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
 #include "gui/SearchWidget.h"
@@ -121,6 +122,7 @@ private slots:
     void testTopBarTabs();
     void testStandaloneGenerator();
     void testReports();
+    void testDatabaseSettings();
     void testContextMenus();
     void testGroupExpansionPersisted();
     void testMoveEntryToGroup();
@@ -1442,10 +1444,102 @@ void TestGuiModernQuick::testReports()
     QCOMPARE(bridge()->page(), QString());
     bridge()->openReports();
     QTRY_VERIFY(item("modernQuickReports"));
+    m_dbWidget->database()->markAsClean();
     m_dbWidget->lock();
     QTRY_VERIFY(m_dbWidget->isLocked());
     QCOMPARE(bridge()->page(), QString());
     QVERIFY(!bridge()->reports());
+}
+
+void TestGuiModernQuick::testDatabaseSettings()
+{
+    auto db = m_dbWidget->database();
+    auto meta = db->metadata();
+    bridge()->openDatabaseSettings();
+    QCOMPARE(bridge()->page(), QStringLiteral("databaseSettings"));
+    auto settings = bridge()->databaseSettings();
+    QVERIFY(settings);
+    QTRY_VERIFY(item("modernQuickDatabaseSettings"));
+    QCOMPARE(item("modernQuickDatabaseSettingsName")->property("text").toString(), meta->name());
+
+    // Give one entry more history than the new limit
+    auto entry = db->rootGroup()->entriesRecursive().first();
+    for (int i = 0; i < 4; ++i) {
+        entry->beginUpdate();
+        entry->setNotes(QStringLiteral("history %1").arg(i));
+        entry->endUpdate();
+    }
+    QVERIFY(entry->historyItems().size() >= 4);
+
+    item("modernQuickDatabaseSettingsName")->setProperty("text", QStringLiteral("Renamed Vault"));
+    item("modernQuickDatabaseSettingsDescription")->setProperty("text", QStringLiteral("Synthetic test data"));
+    item("modernQuickDatabaseSettingsUsername")->setProperty("text", QStringLiteral("demo"));
+    item("modernQuickDatabaseSettingsPublicName")->setProperty("text", QStringLiteral("Demo"));
+    item("modernQuickDatabaseSettings")->setProperty("publicColor", QStringLiteral("#2a7ab0"));
+    item("modernQuickDatabaseSettings")->setProperty("publicIcon", 3);
+    item("modernQuickDatabaseSettingsCompression")->setProperty("checked", false);
+    item("modernQuickDatabaseSettingsHistoryItems")->setProperty("checked", true);
+    item("modernQuickDatabaseSettingsHistoryItemsValue")->setProperty("value", 2);
+    item("modernQuickDatabaseSettingsAutosave")->setProperty("checked", true);
+    item("modernQuickDatabaseSettingsAutosaveDelay")->setProperty("value", 7);
+    QMetaObject::invokeMethod(item("modernQuickDatabaseSettingsSave"), "clicked");
+    QTRY_COMPARE(bridge()->page(), QString());
+
+    QCOMPARE(meta->name(), QStringLiteral("Renamed Vault"));
+    QCOMPARE(meta->description(), QStringLiteral("Synthetic test data"));
+    QCOMPARE(meta->defaultUserName(), QStringLiteral("demo"));
+    QCOMPARE(db->publicName(), QStringLiteral("Demo"));
+    QCOMPARE(db->publicColor(), QStringLiteral("#2a7ab0"));
+    QCOMPARE(db->publicIcon(), 3);
+    QCOMPARE(db->compressionAlgorithm(), Database::CompressionNone);
+    QCOMPARE(meta->historyMaxItems(), 2);
+    QCOMPARE(entry->historyItems().size(), 2);
+    QCOMPARE(meta->autosaveDelayMin(), 7);
+
+    // Turning off a non-empty recycle bin asks; "No" keeps it as an ordinary group
+    m_dbWidget->deleteEntries({db->rootGroup()->entriesRecursive().last()}, false);
+    QVERIFY(meta->recycleBin() && !meta->recycleBin()->isEmpty());
+    QPointer<Group> bin = meta->recycleBin();
+    bridge()->openDatabaseSettings();
+    QTRY_VERIFY(item("modernQuickDatabaseSettings"));
+    QCOMPARE(item("modernQuickDatabaseSettingsName")->property("text").toString(), QStringLiteral("Renamed Vault"));
+    QVERIFY(!item("modernQuickDatabaseSettingsCompression")->property("checked").toBool());
+    item("modernQuickDatabaseSettingsRecycleBin")->setProperty("checked", false);
+    MessageBox::setNextAnswer(MessageBox::No);
+    QMetaObject::invokeMethod(item("modernQuickDatabaseSettingsSave"), "clicked");
+    QTRY_COMPARE(bridge()->page(), QString());
+    QVERIFY(!meta->recycleBinEnabled());
+    QVERIFY(bin);
+    QVERIFY(bin->name().endsWith(QStringLiteral(" (old)")));
+
+    // Custom icons: purge removes only unused ones
+    QImage image(16, 16, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    const auto used = QUuid::createUuid();
+    const auto unused = QUuid::createUuid();
+    meta->addCustomIcon(used, Icons::saveToBytes(image));
+    image.fill(Qt::blue);
+    meta->addCustomIcon(unused, Icons::saveToBytes(image));
+    entry->setIcon(used);
+    bridge()->openDatabaseSettings();
+    settings = bridge()->databaseSettings();
+    QCOMPARE(settings->customIcons().size(), meta->customIconsOrder().size());
+    MessageBox::setNextAnswer(MessageBox::Ok);
+    settings->purgeUnusedCustomIcons();
+    QVERIFY(meta->hasCustomIcon(used));
+    QVERIFY(!meta->hasCustomIcon(unused));
+    // Deleting an icon in use asks, then resets the entry to the default icon
+    MessageBox::setNextAnswer(MessageBox::Delete);
+    settings->removeCustomIcons({Tools::uuidToHex(used)});
+    QVERIFY(!meta->hasCustomIcon(used));
+    QVERIFY(entry->iconUuid().isNull());
+
+    // Credentials and encryption stay in the standard page
+    settings->openSecurity();
+    QCOMPARE(bridge()->page(), QString());
+    QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::DatabaseSettingsMode);
+    m_dbWidget->switchToMainView();
+    QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
 }
 
 void TestGuiModernQuick::testContextMenus()
@@ -1796,6 +1890,20 @@ void TestGuiModernQuick::testScreenshots()
         QTest::qWait(300);
         QVERIFY(m_mainWindow->grab().save(
             QDir(dir).absoluteFilePath(QStringLiteral("quick-reports-statistics-%1.png").arg(theme))));
+        bridge()->closePage();
+        bridge()->openDatabaseSettings();
+        QTRY_VERIFY(item("modernQuickDatabaseSettings"));
+        QTest::qWait(400);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("quick-database-settings-%1.png").arg(theme))));
+        {
+            auto settingsFlick = item("modernQuickDatabaseSettingsFlick");
+            settingsFlick->setProperty("contentY",
+                                       settingsFlick->property("contentHeight").toReal() - settingsFlick->height());
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-database-settings-2-%1.png").arg(theme))));
+        }
         bridge()->closePage();
 
         openEditor(QStringLiteral("Git Hosting"));

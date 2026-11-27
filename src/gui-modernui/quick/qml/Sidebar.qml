@@ -244,7 +244,9 @@ Rectangle {
         NavItem {
             Layout.fillWidth: true
             iconName: "gear"
+            objectName: "modernQuickSidebarDatabaseSettings"
             text: qsTr("Database Settings")
+            selected: kpxc.page === "databaseSettings"
             onClicked: kpxc.openDatabaseSettings()
         }
         NavItem {
