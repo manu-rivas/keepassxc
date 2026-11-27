@@ -85,6 +85,7 @@ On Linux the binary is `build-modernui/src/keepassxc`. Unlock the demo database 
 | *Settings → General → Interface style*: **Classic** / **Modern (preview)** | Saved in `GUI/InterfaceMode`. KeePassXC offers to restart to apply it |
 | `--ui=modern` or `--ui=classic` on the command line | Applies to that launch only; never saved |
 | `--ui=<anything else>` | KeePassXC prints an error and exits |
+| `--ui=modern-quick` (builds with `-DKPXC_FEATURE_MODERNUI_QUICK=ON` only) | Experimental Qt Quick rendering of the Modern view. See [MODERN_UI_QML.md](MODERN_UI_QML.md) |
 
 **Automatic fallback.** When Modern is selected, a startup guard (`GUI/InterfaceStartupPending`) is armed
 before the main window is created. If that startup never completes (for example, a crash), the next launch
@@ -252,18 +253,19 @@ The two view hooks look like this:
 ```cpp
 // src/gui/DatabaseWidget.cpp, end of the constructor
 // Modern UI: present the view page with the Modern three-column layout
-if (ModernUI::currentMode() == ModernUI::InterfaceMode::Modern) {
+if (ModernUI::isModern(ModernUI::currentMode())) {
     ModernUI::DatabaseView::install(this, hbox, m_mainSplitter, m_groupView, m_tagView, m_entryView);
 }
 
 // src/gui/MainWindow.cpp, end of applySettingsChanges()
 // Modern UI: Modern toolbar and tab bar presentation
-if (ModernUI::currentMode() == ModernUI::InterfaceMode::Modern) {
+if (ModernUI::isModern(ModernUI::currentMode())) {
     ModernUI::MainWindowChrome::apply(m_ui->toolBar, m_ui->tabWidget);
 }
 ```
 
-In Classic mode these conditions are false, so no Modern view code runs.
+In Classic mode these conditions are false, so no Modern view code runs. (`isModern()` is true for `modern`
+and for the experimental `modern-quick` mode.)
 
 ### Extending it
 
@@ -374,6 +376,8 @@ restyle; accent and area-color contrast; custom `.qss` handling; and light/dark 
 - **The unlock screen is styled, not rebuilt,** on purpose, because it is the authentication flow.
 - **Forcing Light while macOS is in dark mode leaves the native title bar and menus dark.** This is existing
   upstream behavior.
+- **Qt Quick:** an experimental Qt Quick rendering of the main view exists on `feature/modern-ui-qml`.
+  [MODERN_UI_QML.md](MODERN_UI_QML.md) has the migration plan.
 
 ---
 
