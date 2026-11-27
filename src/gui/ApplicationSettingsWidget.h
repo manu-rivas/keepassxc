@@ -31,6 +31,11 @@ namespace Ui
     class ApplicationSettingsWidgetSecurity;
 } // namespace Ui
 
+namespace ModernUI
+{
+    class InterfaceModeComboBox;
+}
+
 class ISettingsPage
 {
 public:
@@ -77,6 +82,7 @@ private:
     const QScopedPointer<Ui::ApplicationSettingsWidgetSecurity> m_secUi;
     const QScopedPointer<Ui::ApplicationSettingsWidgetGeneral> m_generalUi;
     QMap<Config::ConfigKey, QWidget*> m_configWidgetMap;
+    ModernUI::InterfaceModeComboBox* m_interfaceModeComboBox = nullptr;
     QSet<Config::ConfigKey> m_configValueInverted;
     Qt::Key m_globalAutoTypeKey;
     Qt::KeyboardModifiers m_globalAutoTypeModifiers;

@@ -26,6 +26,7 @@
 #include "config-keepassx.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
+#include "gui-modernui/InterfaceMode.h"
 #include "gui/Application.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
@@ -96,6 +97,9 @@ int main(int argc, char** argv)
     QCommandLineOption allowScreenCaptureOption("allow-screencapture",
                                                 QObject::tr("allow screenshots and app recording (Windows/macOS)"));
     QCommandLineOption startMinimized("minimized", QObject::tr("start minimized to the system tray"));
+    // Modern UI: per-launch interface override, never persisted
+    QCommandLineOption interfaceOption(
+        "ui", QObject::tr("interface style for this launch only: classic or modern"), "classic|modern");
 
     QCommandLineOption helpOption = parser.addHelpOption();
     QCommandLineOption versionOption = parser.addVersionOption();
@@ -108,6 +112,7 @@ int main(int argc, char** argv)
     parser.addOption(debugInfoOption);
     parser.addOption(allowScreenCaptureOption);
     parser.addOption(startMinimized);
+    parser.addOption(interfaceOption);
 
     parser.process(app);
 
@@ -122,6 +127,15 @@ int main(int argc, char** argv)
         QString debugInfo = Tools::debugInfo().append("\n").append(Crypto::debugInfo());
         out << debugInfo << Qt::endl;
         return EXIT_SUCCESS;
+    }
+
+    // Reject an invalid --ui value before doing anything else
+    if (parser.isSet(interfaceOption) && !ModernUI::fromString(parser.value(interfaceOption))) {
+        qCritical() << QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"classic\" and \"modern\".")
+                           .arg(parser.value(interfaceOption))
+                           .toUtf8()
+                           .constData();
+        return EXIT_FAILURE;
     }
 
     // Process config file options early
@@ -194,6 +208,10 @@ int main(int argc, char** argv)
 
     Application::bootstrap(config()->get(Config::GUI_Language).toString());
 
+    // Select Classic or Modern interface for this process (arms the Modern UI crash guard)
+    ModernUI::StartupResult interfaceStartup;
+    ModernUI::resolveStartupMode(parser.value(interfaceOption), interfaceStartup);
+
     MainWindow mainWindow;
 #ifdef Q_OS_WIN
     // Qt Hack - Prevent white flicker when showing window
@@ -223,6 +241,15 @@ int main(int argc, char** argv)
     } else {
         mainWindow.bringToFront();
         Application::processEvents();
+    }
+
+    // The main window was created successfully: disarm the Modern UI crash guard
+    ModernUI::markStartupComplete();
+    if (interfaceStartup.recoveredFromFailedStartup) {
+        mainWindow.displayGlobalMessage(
+            QObject::tr("The modern interface failed to start last time, so the classic interface was restored. "
+                        "You can change the interface style in Application Settings."),
+            MessageWidget::Warning);
     }
 
     int exitCode = Application::exec();

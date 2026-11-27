@@ -214,6 +214,9 @@ set(gui_SOURCES
         ../share/icons/icons.qrc
         ../share/wizard/wizard.qrc)
 
+# Modern UI: optional presentation layer
+include(gui-modernui/modernui.cmake)
+
 if(APPLE)
     list(APPEND gui_SOURCES
             gui/osutils/macutils/DeviceListenerMac.cpp

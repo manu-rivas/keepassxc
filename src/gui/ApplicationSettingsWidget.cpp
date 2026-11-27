@@ -30,6 +30,7 @@
 
 #include "autotype/AutoType.h"
 #include "core/Translator.h"
+#include "gui-modernui/InterfaceModeComboBox.h"
 #include "gui/GuiTools.h"
 #include "gui/Icons.h"
 #include "gui/MainWindow.h"
@@ -292,6 +293,20 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
     m_generalUi->trayIconAppearance->installEventFilter(mouseWheelFilter);
     m_generalUi->fontSizeComboBox->installEventFilter(mouseWheelFilter);
 
+    // Modern UI: Classic / Modern interface selector
+    {
+        auto label = new QLabel(tr("Interface style:"), m_generalWidget);
+        label->setAlignment(Qt::AlignRight | Qt::AlignTrailing | Qt::AlignVCenter);
+        m_interfaceModeComboBox = new ModernUI::InterfaceModeComboBox(m_generalWidget);
+        label->setBuddy(m_interfaceModeComboBox);
+        m_interfaceModeComboBox->installEventFilter(mouseWheelFilter);
+        const int row = m_generalUi->gridLayout_3->rowCount();
+        m_generalUi->gridLayout_3->addWidget(label, row, 0);
+        m_generalUi->gridLayout_3->addWidget(m_interfaceModeComboBox, row, 1);
+        m_generalUi->gridLayout_3->addWidget(new QLabel(tr("(restart program to activate)"), m_generalWidget), row, 2);
+        setTabOrder(m_generalUi->fontSizeComboBox, m_interfaceModeComboBox);
+    }
+
 #ifdef Q_OS_MACOS
     // The menubar is always shown on macOS, so hide the option to avoid confusion
     m_generalUi->menubarShowCheckBox->setVisible(false);
@@ -336,6 +351,7 @@ void ApplicationSettingsWidget::loadSettings()
     m_generalUi->launchAtStartup->setEnabled(false);
 #endif
     m_generalUi->launchAtStartup->setChecked(osUtils->isLaunchAtStartupEnabled());
+    m_interfaceModeComboBox->loadSettings();
 
     // Set the values for each config
     for (auto it = m_configWidgetMap.cbegin(); it != m_configWidgetMap.cend(); ++it) {
@@ -530,6 +546,13 @@ void ApplicationSettingsWidget::saveSettings()
             break;
         }
         }
+    }
+
+    if (m_interfaceModeComboBox->saveSettings()) {
+        QTimer::singleShot(200, [] {
+            getMainWindow()->restartApp(tr("You must restart the application to change the interface style. "
+                                           "Would you like to restart now?"));
+        });
     }
 
     // Handle auto-type settings

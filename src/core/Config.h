@@ -104,6 +104,8 @@ public:
         GUI_MonospaceNotes,
         GUI_ApplicationTheme,
         GUI_CompactMode,
+        GUI_InterfaceMode,
+        GUI_InterfaceStartupPending,
         GUI_CheckForUpdates,
         GUI_CheckForUpdatesIncludeBetas,
         GUI_SearchWaitForEnter,
