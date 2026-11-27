@@ -258,7 +258,9 @@ Rectangle {
         NavItem {
             Layout.fillWidth: true
             iconName: "sliders"
+            objectName: "modernQuickSidebarSettings"
             text: qsTr("Settings")
+            selected: kpxc.page === "settings"
             onClicked: kpxc.openSettings()
         }
     }

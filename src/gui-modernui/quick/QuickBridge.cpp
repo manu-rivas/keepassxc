@@ -519,7 +519,7 @@ namespace ModernUI
         if (!m_dbWidget || m_dbWidget->isLocked()) {
             return;
         }
-        if (m_databaseSettings) {
+        if (m_databaseSettings || m_settings) {
             closePage();
         }
         if (m_reports) {
@@ -533,12 +533,13 @@ namespace ModernUI
 
     void QuickBridge::closePage()
     {
-        if (m_page.isEmpty() && !m_reports && !m_databaseSettings) {
+        if (m_page.isEmpty() && !m_reports && !m_databaseSettings && !m_settings) {
             return;
         }
-        QList<QObject*> sessions{m_reports.data(), m_databaseSettings.data()};
+        QList<QObject*> sessions{m_reports.data(), m_databaseSettings.data(), m_settings.data()};
         m_reports.clear();
         m_databaseSettings.clear();
+        m_settings.clear();
         m_page.clear();
         emit pageChanged();
         // The page is unloaded first; the sessions go once QML no longer references them
@@ -562,6 +563,11 @@ namespace ModernUI
     QuickDatabaseSettings* QuickBridge::databaseSettings() const
     {
         return m_databaseSettings;
+    }
+
+    QuickSettings* QuickBridge::settings() const
+    {
+        return m_settings;
     }
 
     int QuickBridge::imageKey() const
@@ -590,11 +596,14 @@ namespace ModernUI
 
     void QuickBridge::openSettings()
     {
-        auto mainWindow = getMainWindow();
-        auto action = mainWindow ? mainWindow->findChild<QAction*>(QStringLiteral("actionSettings")) : nullptr;
-        if (action && !action->isChecked()) {
-            action->trigger();
+        if (!m_dbWidget || m_dbWidget->isLocked()) {
+            return;
         }
+        closePage();
+        m_settings = new QuickSettings(this);
+        connect(m_settings, &QuickSettings::finished, this, &QuickBridge::closePage);
+        m_page = QStringLiteral("settings");
+        emit pageChanged();
     }
 
     QuickEntryEditor* QuickBridge::editor() const

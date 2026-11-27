@@ -36,6 +36,7 @@ if(KPXC_FEATURE_MODERNUI_QUICK)
             gui-modernui/quick/QuickPasswordGenerator.cpp
             gui-modernui/quick/QuickReports.cpp
             gui-modernui/quick/QuickDatabaseSettings.cpp
+            gui-modernui/quick/QuickSettings.cpp
             gui-modernui/quick/QuickPanel.cpp
             gui-modernui/quick/QuickTopBar.cpp
             gui-modernui/quick/QuickImageProvider.cpp

@@ -9,6 +9,11 @@ import QtQuick.Controls.Basic
 ComboBox {
     id: dropdown
     property var pal: theme.details
+    // Option text for string models and for object models with a textRole
+    function labelOf(data) {
+        const text = dropdown.textRole && data && typeof data === "object" ? data[dropdown.textRole] : data
+        return text === undefined || text === null ? "" : String(text)
+    }
     implicitHeight: 34
     font: theme.bodyFont
     background: Rectangle {
@@ -41,9 +46,9 @@ ComboBox {
         height: 30
         highlighted: dropdown.highlightedIndex === index
         contentItem: Text {
-            text: option.modelData.length > 0 ? option.modelData : qsTr("None")
+            text: dropdown.labelOf(option.modelData).length > 0 ? dropdown.labelOf(option.modelData) : qsTr("None")
             font: theme.bodyFont
-            color: option.modelData.length > 0 ? dropdown.pal.cardText : dropdown.pal.textTertiary
+            color: dropdown.labelOf(option.modelData).length > 0 ? dropdown.pal.cardText : dropdown.pal.textTertiary
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideMiddle
         }

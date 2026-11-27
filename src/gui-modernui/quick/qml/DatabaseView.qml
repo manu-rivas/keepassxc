@@ -46,7 +46,12 @@ Rectangle {
         height: parent.height
         active: kpxc.page.length > 0
         sourceComponent: kpxc.page === "reports" && kpxc.reports ? reportsPage
-                       : kpxc.page === "databaseSettings" && kpxc.databaseSettings ? databaseSettingsPage : null
+                       : kpxc.page === "databaseSettings" && kpxc.databaseSettings ? databaseSettingsPage
+                       : kpxc.page === "settings" && kpxc.settings ? settingsPage : null
+    }
+    Component {
+        id: settingsPage
+        Settings { settings: kpxc.settings }
     }
     Component {
         id: databaseSettingsPage

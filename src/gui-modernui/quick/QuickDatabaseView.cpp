@@ -74,6 +74,8 @@ namespace ModernUI
                 "org.keepassxc.modern", 1, 0, "ReportsSession", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickDatabaseSettings>(
                 "org.keepassxc.modern", 1, 0, "DatabaseSettingsSession", QStringLiteral("Provided by KeePassXC"));
+            qmlRegisterUncreatableType<QuickSettings>(
+                "org.keepassxc.modern", 1, 0, "SettingsSession", QStringLiteral("Provided by KeePassXC"));
             qRegisterMetaType<QuickPalette>();
         }
     } // namespace

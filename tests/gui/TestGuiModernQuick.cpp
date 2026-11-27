@@ -123,6 +123,7 @@ private slots:
     void testStandaloneGenerator();
     void testReports();
     void testDatabaseSettings();
+    void testApplicationSettings();
     void testContextMenus();
     void testGroupExpansionPersisted();
     void testMoveEntryToGroup();
@@ -1542,6 +1543,74 @@ void TestGuiModernQuick::testDatabaseSettings()
     QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
 }
 
+void TestGuiModernQuick::testApplicationSettings()
+{
+    bridge()->openSettings();
+    QCOMPARE(bridge()->page(), QStringLiteral("settings"));
+    QVERIFY(bridge()->settings());
+    QTRY_VERIFY(item("modernQuickSettings"));
+
+    // Values come from the same Config keys (inverted where the standard page inverts them)
+    QCOMPARE(item("modernQuickSettings_clearClipboard")->property("checked").toBool(),
+             config()->get(Config::Security_ClearClipboard).toBool());
+    QCOMPARE(item("modernQuickSettings_confirmMoveToRecycleBin")->property("checked").toBool(),
+             !config()->get(Config::Security_NoConfirmMoveEntryToRecycleBin).toBool());
+
+    auto page = item("modernQuickSettings");
+    auto set = [page](const QString& id, const QVariant& value) {
+        QMetaObject::invokeMethod(page, "setValue", Q_ARG(QVariant, id), Q_ARG(QVariant, value));
+    };
+    set(QStringLiteral("clearClipboard"), true);
+    set(QStringLiteral("clearClipboardTimeout"), 25);
+    set(QStringLiteral("lockIdle"), true);
+    set(QStringLiteral("lockIdleSeconds"), 5); // below the minimum of the standard page (10)
+    set(QStringLiteral("confirmMoveToRecycleBin"), false);
+    set(QStringLiteral("hideNotesPreview"), true);
+    // Minimize after unlock turns lock on minimize off
+    set(QStringLiteral("lockOnMinimize"), true);
+    set(QStringLiteral("minimizeAfterUnlock"), true);
+    // Not remembering databases removes the remembered list
+    config()->set(Config::LastDatabases, QStringList{QStringLiteral("/tmp/synthetic.kdbx")});
+    set(QStringLiteral("rememberLastDatabases"), false);
+    QMetaObject::invokeMethod(item("modernQuickSettingsSave"), "clicked");
+    QTRY_COMPARE(bridge()->page(), QString());
+
+    QVERIFY(config()->get(Config::Security_ClearClipboard).toBool());
+    QCOMPARE(config()->get(Config::Security_ClearClipboardTimeout).toInt(), 25);
+    QVERIFY(config()->get(Config::Security_LockDatabaseIdle).toBool());
+    QCOMPARE(config()->get(Config::Security_LockDatabaseIdleSeconds).toInt(), 10);
+    QVERIFY(config()->get(Config::Security_NoConfirmMoveEntryToRecycleBin).toBool());
+    QVERIFY(config()->get(Config::Security_HideNotes).toBool());
+    // Stored as booleans, like the standard page
+    QCOMPARE(config()->get(Config::Security_HideNotes).typeId(), QMetaType::Bool);
+    QCOMPARE(config()->get(Config::Security_NoConfirmMoveEntryToRecycleBin).typeId(), QMetaType::Bool);
+    QVERIFY(config()->get(Config::MinimizeAfterUnlock).toBool());
+    QVERIFY(!config()->get(Config::Security_LockDatabaseMinimize).toBool());
+    QVERIFY(config()->get(Config::LastDatabases).toStringList().isEmpty());
+
+    // Ids that are not on the page are ignored
+    QVERIFY(bridge()->settings() == nullptr);
+    ModernUI::QuickSettings session;
+    const auto before = config()->get(Config::GUI_Language);
+    QVERIFY(session.save(
+        {{QStringLiteral("GUI_Language"), QStringLiteral("xx")}, {QStringLiteral("clearClipboardTimeout"), 5000}}));
+    QCOMPARE(config()->get(Config::GUI_Language), before);
+    QCOMPARE(config()->get(Config::Security_ClearClipboardTimeout).toInt(), 999);
+
+    // Cancel leaves everything as it was
+    bridge()->openSettings();
+    QTRY_VERIFY(item("modernQuickSettings"));
+    QMetaObject::invokeMethod(
+        item("modernQuickSettings"), "setValue", Q_ARG(QVariant, "hideNotesPreview"), Q_ARG(QVariant, false));
+    QMetaObject::invokeMethod(item("modernQuickSettingsCancel"), "clicked");
+    QTRY_COMPARE(bridge()->page(), QString());
+    QVERIFY(config()->get(Config::Security_HideNotes).toBool());
+
+    // Saving applied the settings (inactivity timer); turn it off again for the tests that follow
+    QVERIFY(session.save({{QStringLiteral("lockIdle"), false}}));
+    QApplication::processEvents();
+}
+
 void TestGuiModernQuick::testContextMenus()
 {
     selectEntry(QStringLiteral("Git Hosting"));
@@ -1890,6 +1959,24 @@ void TestGuiModernQuick::testScreenshots()
         QTest::qWait(300);
         QVERIFY(m_mainWindow->grab().save(
             QDir(dir).absoluteFilePath(QStringLiteral("quick-reports-statistics-%1.png").arg(theme))));
+        bridge()->closePage();
+        bridge()->openSettings();
+        QTRY_VERIFY(item("modernQuickSettings"));
+        QTest::qWait(400);
+        QVERIFY(
+            m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-settings-%1.png").arg(theme))));
+        {
+            auto settingsFlick = item("modernQuickSettingsFlick");
+            settingsFlick->setProperty(
+                "contentY",
+                item("modernQuickSettings_hideWindowOnCopy")
+                        ->mapToItem(settingsFlick->property("contentItem").value<QQuickItem*>(), QPointF(0, 0))
+                        .y()
+                    - 200);
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-settings-2-%1.png").arg(theme))));
+        }
         bridge()->closePage();
         bridge()->openDatabaseSettings();
         QTRY_VERIFY(item("modernQuickDatabaseSettings"));
