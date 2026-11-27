@@ -34,6 +34,36 @@ security properties. The first step is already implemented on the branch `featur
 |---|---|
 | ![Qt Quick editor advanced sections, light](screenshots/quick-editor-advanced-light.png) | ![Qt Quick editor advanced sections, dark](screenshots/quick-editor-advanced-dark.png) |
 
+**Password generator** (popup in the editor; the top bar opens it in a window):
+
+| Light | Dark |
+|---|---|
+| ![Password generator, light](screenshots/quick-generator-light.png) | ![Password generator, dark](screenshots/quick-generator-dark.png) |
+
+**Top bar and tabs** (two open databases):
+
+| Light | Dark |
+|---|---|
+| ![Top bar with tabs, light](screenshots/quick-tabs-light.png) | ![Top bar with tabs, dark](screenshots/quick-tabs-dark.png) |
+
+**Reports** (health check, statistics, passkeys, browser statistics):
+
+| Health check | Statistics |
+|---|---|
+| ![Reports, health check](screenshots/quick-reports-light.png) | ![Reports, statistics](screenshots/quick-reports-statistics-dark.png) |
+
+**Database settings** (credentials and encryption open the standard page):
+
+| General | Storage, history, icons |
+|---|---|
+| ![Database settings](screenshots/quick-database-settings-light.png) | ![Database settings, continued](screenshots/quick-database-settings-2-dark.png) |
+
+**Settings** (the common options; the rest open the standard settings):
+
+| Startup and saving | Window and Auto-Type |
+|---|---|
+| ![Settings](screenshots/quick-settings-light.png) | ![Settings, continued](screenshots/quick-settings-2-dark.png) |
+
 **Theme editor** (palettes, generator, accent, per-area colors, contrast check, theme files):
 
 | Light | Dark |
@@ -175,8 +205,9 @@ flowchart LR
 of the `DatabaseWidget` constructor. In `modern-quick` mode it creates a `QuickDatabaseView`, a
 `QQuickWidget` that loads `qrc:/modernquick/DatabaseView.qml`. If the scene loads, the Widgets columns are
 hidden. If it does not (missing Qt Quick plugin, QML error), they stay visible and a warning is logged.
-That is the runtime fallback. The unlock page, the editors, reports and settings stay Widgets pages of the
-same `DatabaseWidget` stack.
+That is the runtime fallback. The unlock page and the security-sensitive settings (database credentials,
+encryption) stay Widgets pages of the same `DatabaseWidget` stack, as do the integration settings listed
+below.
 
 **One contract.** `QuickBridge` is the only object QML talks to:
 
@@ -188,7 +219,9 @@ same `DatabaseWidget` stack.
 | Selected-entry properties | Title, username, URL, notes (empty when *Hide notes* is set), tags, expiry, modification time, attachment count, `entryHasPassword`, `entryHasTotp`, `totpPeriod`. |
 | Invokable requests | `selectEntry`, `editEntry`, `copyUsername`, `copyPassword`, `copyUrl`, `copyTotp`, `openUrl`, `newEntry`, `newGroup`, `lock`, `showAllEntries`, `clearSearch`, `activateTag`, `openReports`, `openDatabaseSettings`, `openAppearance`, `openSettings`, `clearClipboard`. Each one calls the existing `DatabaseWidget` slot or `QAction`, so confirmations, clipboard timeout, auto-save and locking are upstream's. |
 | Interaction requests | `showEntryContextMenu(row)` / `showGroupContextMenu(index)` select the item and emit the existing `DatabaseWidget::entryContextMenuRequested` / `groupContextMenuRequested` signals, so `MainWindow` shows its usual menus. `isGroupExpanded` / `setGroupExpanded` use `Group::isExpanded`. `moveEntryToGroup(row, group, copy)` passes the entry model's own MIME data to `GroupModel::dropMimeData`, the same path as a drag in the Classic view. `findRow(prefix, from)` backs type-ahead. |
-| `editor` | The open `QuickEntryEditor` session, or null. See below. |
+| `editor`, `groupEditor` | The open `QuickEntryEditor` / `QuickGroupEditor` session, or null. See below. |
+| `generator` | `QuickPasswordGenerator`, shared by the editor popup and the standalone generator window. |
+| `page`, `reports`, `databaseSettings`, `settings`, `closePage()` | The full page shown over the entry list and details (`"reports"`, `"databaseSettings"`, `"settings"`) and its session object. Navigating to a group, searching, locking or replacing the database closes it. |
 | `clipboardCountdown(percentage, message)` | Relay of `Clipboard::updateCountdown` (status text only). |
 
 **Selection is shared, not copied.** The QML list's `currentIndex` is bound to `kpxc.currentRow`, which reads
@@ -235,6 +268,44 @@ not expose the group it loaded, an edit is taken as the current group (that is w
 its copied name. New groups are created by `QuickGroupEditor` on Save (fresh UUID, attached to the
 parent). A clone is confirmed through `switchToMainView(true)` and then edited; cancelling removes it.
 Saving follows `EditGroupWidget::apply()`: a temporary clone, then `Group::copyDataFrom()`.
+
+**Password generator.** `QuickPasswordGenerator` configures upstream's `PasswordGenerator` /
+`PassphraseGenerator` exactly as `PasswordGeneratorWidget::updateGenerator()` does and reads and writes the
+same `PasswordGenerator_*` settings. The generated password is never a property or a return value:
+`generate()` writes it into the preview input and `use()` copies it into the target input, both in C++. The
+editor shows it as a popup; the top bar opens it in a small window (`QuickGeneratorDialog`).
+
+**Top bar, search and tabs.** In `modern-quick` mode `MainWindowChrome::apply()` replaces the toolbar contents
+with a `QuickPanel` (a `QQuickWidget` on the shared engine) showing `TopBar.qml`. `QuickChrome` is its
+contract: the buttons trigger the existing `MainWindow` actions; the search field mirrors the existing
+`SearchWidget`, which stays in the toolbar with no size so that its shortcuts, focus handling, search options
+menu and help popup keep working; the tabs mirror `DatabaseTabWidget`, whose own tab bar is kept hidden.
+Tooltips are native `QToolTip`s because a Qt Quick popup cannot leave the 56 px bar.
+
+**Reports.** `QuickReports` reads the same core classes as the Widgets reports: `HealthChecker` (health
+check, same selection and order), `DatabaseStats` (statistics, same rows and warnings), the passkey
+attribute (presence only) and the KeePassXC-Browser custom data. Rows carry titles, paths, scores and
+reasons, never a password (tested). Row actions are the ones of the Widgets reports: edit (opens the QML
+editor), exclude from reports, expire, delete (with the usual confirmation), export or import a passkey and
+remove browser data, each through the same upstream call. The online HIBP check is not offered: this build
+is offline.
+
+**Database settings.** `QuickDatabaseSettings` loads and saves the General page exactly as
+`DatabaseSettingsWidgetGeneral` (name, description, default username, unlock-screen name/color/icon, recycle
+bin with the same delete-or-keep question, compression, history limits with truncation, autosave delay) and
+manages custom icons as `DatabaseSettingsWidgetMaintenance` (delete selected with the in-use confirmation,
+purge unused). **Database credentials and encryption settings are not reimplemented**: they are
+security-sensitive and open the standard page, as do Remote Sync, Browser Integration and KeeShare.
+
+**Application settings.** `QuickSettings` shows the common General and Security options (startup, saving,
+entries, window and interface mode, Auto-Type, timeouts, locking, privacy) from the same `Config` keys and
+with the rules of `ApplicationSettingsWidget::saveSettings()`: inverted keys, settings managed by the
+organization are shown but never written, minimize-after-unlock turns lock-on-minimize off, remembered files
+are removed when remembering is turned off, values are clamped to the ranges of the standard spin boxes, and
+only ids from a fixed table reach `Config`. After saving, `MainWindow::applySettingsChanges()` runs (inactivity
+timer, tray icon), and changing the interface asks to restart. Language, toolbar, Browser Integration, SSH
+Agent, KeeShare and the remaining options stay in the standard settings. The *Preferences* menu item still
+opens the standard settings.
 
 **One engine.** All tabs share one `QQmlEngine` (reference-counted by the views and the theme editor, and
 destroyed with the last of them, before `QApplication`), with the `theme` and the image provider registered once.
@@ -340,9 +411,9 @@ The sizes are rough relative estimates, not commitments.
 | **Q0** | Build option, `modern-quick` mode, bridge skeleton | No | Default builds unchanged; selection tests | S, **done** |
 | **Q1** | Three-column view: navigation, list, details, copy, TOTP display, toast, theme | Display of secrets (handled by `SecretText`) | Shared selection, no secret reachable from QML, renders in light/dark | M, **done** |
 | **Q2** | Entry and group editors in QML, including SSH agent, one-time password, passkey (metadata, remove, import), colors, properties and plugin data. Only KeeShare stays in the standard editor (same commit logic as the standard editors) | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
-| **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine. Still to do: custom Controls style, generator popup, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **partly done** |
+| **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine; password generator (popup and window). Still to do: custom Controls style, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **mostly done** |
 | **Q4** | Unlock screen | **Yes**: authentication, key file, YubiKey, Touch ID | Explicit maintainer approval; same `DatabaseOpenWidget` logic behind a bridge | M |
-| **Q5** | Top bar and tabs, search field, settings, database settings, reports | Settings pages touch security options | Feature parity with the pages they replace | XL |
+| **Q5** | Top bar and tabs, search field, reports, database settings (General, custom icons), common application settings. Database credentials, encryption and the integration settings stay in the standard pages | Settings pages touch security options (same keys and rules as the standard pages) | Feature parity with the pages they replace | XL, **implemented** (except credentials/encryption) |
 | **Q6** | Window shell: `QQuickWindow` instead of `QMainWindow`, native menu bar, tray, dialogs | Window capture protection, auto-type focus | Classic still available. Decide whether Widgets can be dropped from the Modern build | XL |
 
 Classic stays the default throughout. Dropping Qt Widgets entirely is only realistic after Q6, and only if
@@ -390,9 +461,15 @@ Base32 refused, remove), the SSH agent (key generation, public key info, setting
 attachment for untouched entries; no real agent is contacted), colors and plugin data, and passkeys (kept
 on save, private key not reachable from QML, removal on save), two tabs sharing one engine, theme file
 round-trip and rejection of invalid or oversized files, readable contrast for generated palettes in light
-and dark, and the theme editor dialog.
+and dark, and the theme editor dialog. Since Q3/Q5 it also covers the password generator (settings round
+trip, generated value only in inputs), the top bar (actions, search mirroring, tabs, standalone generator
+window), the reports (statistics equal `DatabaseStats`, no password in any row, exclude/include, edit opens
+the QML editor, navigation and locking close the page), the database settings (every General field saved,
+history truncation, recycle bin question, icon purge and in-use deletion, credentials opening the standard
+page) and the application settings (same keys, inverted values stored as booleans, ranges clamped, unknown
+ids ignored, minimize/lock rule, remembered databases removed, cancel keeps everything).
 
-Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 41/41 and `ctest` 48/48 with
+Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 48/48 and `ctest` 48/48 with
 the option on (excluding `testgui`/`testguibrowser`, as in the main guide). The default build (option off)
 still builds and passes `testinterfacemode` and `testguimodernui`.
 

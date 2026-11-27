@@ -1950,6 +1950,7 @@ void TestGuiModernQuick::testScreenshots()
         emit clipboard() -> updateCountdown(-1, QString());
         QTest::qWait(2200);
 
+        bridge()->clearSearch();
         bridge()->openReports();
         QTRY_VERIFY(item("modernQuickReports"));
         QTest::qWait(400);
