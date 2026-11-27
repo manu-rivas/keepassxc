@@ -24,9 +24,12 @@
 #include <QPointer>
 #include <QStringList>
 
+#include "QuickEntryEditor.h"
+
 class DatabaseWidget;
 class Entry;
 class EntryView;
+class Group;
 class GroupView;
 class TagView;
 
@@ -73,6 +76,8 @@ namespace ModernUI
         Q_PROPERTY(int totpPeriod READ totpPeriod NOTIFY currentChanged)
         Q_PROPERTY(bool passwordRevealAllowed READ passwordRevealAllowed NOTIFY currentChanged)
         Q_PROPERTY(bool totpVisible READ totpVisible NOTIFY currentChanged)
+        // The open editing session, or null
+        Q_PROPERTY(ModernUI::QuickEntryEditor* editor READ editor NOTIFY editorChanged)
 
     public:
         enum class Secret
@@ -85,6 +90,7 @@ namespace ModernUI
                     GroupView* groupView,
                     TagView* tagView,
                     EntryView* entryView,
+                    int imageKey,
                     QObject* parent = nullptr);
 
         QAbstractItemModel* entryModel() const;
@@ -114,6 +120,12 @@ namespace ModernUI
         bool passwordRevealAllowed() const;
         bool totpVisible() const;
 
+        QuickEntryEditor* editor() const;
+        // Start editing in the Qt Quick editor (called when New/Edit is requested anywhere)
+        void openEditor(Entry* entry);
+        void openCreator(Group* parent);
+        void closeEditor(Entry* select);
+
         // C++ only (not invokable from QML): current value of a secret of the selected entry, for painting.
         QString secretValue(Secret secret) const;
         DatabaseWidget* databaseWidget() const;
@@ -142,6 +154,16 @@ namespace ModernUI
         Q_INVOKABLE QString groupIcon(const QModelIndex& index) const;
         // Clears the clipboard now (same as the clipboard timeout expiring)
         Q_INVOKABLE void clearClipboard();
+        // Existing context menus of the main window, at the mouse position
+        Q_INVOKABLE void showEntryContextMenu(int row);
+        Q_INVOKABLE void showGroupContextMenu(const QModelIndex& index);
+        // Group expansion is stored in the database (Group::isExpanded), as the Classic GroupView does
+        Q_INVOKABLE bool isGroupExpanded(const QModelIndex& index) const;
+        Q_INVOKABLE void setGroupExpanded(const QModelIndex& index, bool expanded);
+        // Drag and drop of an entry onto a group, through the existing GroupModel drop handling
+        Q_INVOKABLE bool moveEntryToGroup(int row, const QModelIndex& group, bool copy = false);
+        // Type-ahead: first row at or after `from` whose title starts with `prefix` (case-insensitive), or -1
+        Q_INVOKABLE int findRow(const QString& prefix, int from) const;
 
     signals:
         void databaseChanged();
@@ -149,18 +171,25 @@ namespace ModernUI
         void currentChanged();
         // Mirrors Clipboard::updateCountdown (status text only, never the copied value)
         void clipboardCountdown(int percentage, const QString& message);
+        void editorChanged();
+        // The editor asked for the standard editor (auto-type, attachments, icon, history...)
+        void moreOptionsRequested(Entry* entry);
 
     private:
         Entry* currentEntry() const;
         bool selectRow(int row);
         void triggerAction(const char* objectName);
         void emitCurrentChanged();
+        void startEditor(QuickEntryEditor* editor);
+        void onSelectionWhileEditing();
 
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<GroupView> m_groupView;
         QPointer<TagView> m_tagView;
         QPointer<EntryView> m_entryView;
         QuickEntryModel* m_entryModel;
+        int m_imageKey;
+        QPointer<QuickEntryEditor> m_editor;
     };
 } // namespace ModernUI
 

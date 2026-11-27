@@ -27,19 +27,22 @@ namespace ModernUI
 {
     /**
      * Images for the QML view ("image://modern/..."), rendered on the GUI thread:
-     *   icon/<name>/<rrggbb>        Modern UI icon tinted to a color
-     *   avatar/<entry uuid>/<rev>   entry avatar (title initial or custom icon; no secret fields)
-     *   group/<group uuid>          the group's icon
+     *   icon/<name>/<rrggbb>               Modern UI icon tinted to a color
+     *   avatar/<view>/<entry uuid>/<rev>   entry avatar (title initial or custom icon; no secret fields)
+     *   group/<view>/<group uuid>          the group's icon
+     *
+     * One provider serves the shared QML engine; <view> is the key a QuickDatabaseView registered for its
+     * DatabaseWidget, so tabs of different databases never mix.
      */
     class QuickImageProvider : public QQuickImageProvider
     {
     public:
-        explicit QuickImageProvider(DatabaseWidget* dbWidget);
+        QuickImageProvider();
+
+        static int registerDatabase(DatabaseWidget* dbWidget);
+        static void unregisterDatabase(int key);
 
         QPixmap requestPixmap(const QString& id, QSize* size, const QSize& requestedSize) override;
-
-    private:
-        QPointer<DatabaseWidget> m_dbWidget;
     };
 } // namespace ModernUI
 

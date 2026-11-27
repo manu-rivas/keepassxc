@@ -38,6 +38,7 @@
 #include "core/Config.h"
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/theme/Theme.h"
+#include "gui-modernui/theme/ThemeFiles.h"
 #include "gui/Application.h"
 
 namespace ModernUI
@@ -278,6 +279,20 @@ namespace ModernUI
         reset->setObjectName(QStringLiteral("modernResetAppearance"));
         connect(reset, &QPushButton::clicked, this, &AppearanceDialog::resetToDefaults);
         footer->addWidget(reset);
+        // Theme files: share a complete look (colors, accent, shape) as a local file
+        auto importTheme = createButton(tr("Import Theme…"), QStringLiteral("link"), content);
+        importTheme->setObjectName(QStringLiteral("modernImportTheme"));
+        connect(importTheme, &QPushButton::clicked, this, [this] {
+            if (ThemeFiles::importWithDialog(this)) {
+                syncFromAppearance();
+                applyTheme();
+            }
+        });
+        footer->addWidget(importTheme);
+        auto exportTheme = createButton(tr("Export Theme…"), QStringLiteral("link"), content);
+        exportTheme->setObjectName(QStringLiteral("modernExportTheme"));
+        connect(exportTheme, &QPushButton::clicked, this, [this] { ThemeFiles::exportWithDialog(this, {}); });
+        footer->addWidget(exportTheme);
         footer->addStretch(1);
         auto done = createButton(tr("Done"), QStringLiteral("primary"), content);
         done->setObjectName(QStringLiteral("modernAppearanceDone"));

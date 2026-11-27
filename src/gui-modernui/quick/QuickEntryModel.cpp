@@ -24,9 +24,10 @@
 
 namespace ModernUI
 {
-    QuickEntryModel::QuickEntryModel(EntryView* entryView, QObject* parent)
+    QuickEntryModel::QuickEntryModel(EntryView* entryView, int imageKey, QObject* parent)
         : QIdentityProxyModel(parent)
         , m_entryView(entryView)
+        , m_imageKey(imageKey)
     {
         setSourceModel(entryView->model());
         // Rows are delegates bound to column 0; changes in any column refresh the whole row.
@@ -80,8 +81,10 @@ namespace ModernUI
         switch (role) {
         case AvatarRole:
             // The modification time changes with title/icon edits, so the image is requested again.
-            return QStringLiteral("avatar/%1/%2")
-                .arg(entry->uuidToHex(), QString::number(entry->timeInfo().lastModificationTime().toSecsSinceEpoch()));
+            return QStringLiteral("avatar/%1/%2/%3")
+                .arg(QString::number(m_imageKey),
+                     entry->uuidToHex(),
+                     QString::number(entry->timeInfo().lastModificationTime().toSecsSinceEpoch()));
         case ExpiredRole:
             return entry->isExpired();
         case HasTotpRole:

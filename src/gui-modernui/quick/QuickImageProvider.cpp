@@ -17,7 +17,9 @@
 
 #include "QuickImageProvider.h"
 
+#include <QHash>
 #include <QIcon>
+#include <QPointer>
 
 #include "core/Database.h"
 #include "core/Entry.h"
@@ -40,12 +42,29 @@ namespace ModernUI
             const int height = requested.height() > 0 ? requested.height() : width;
             return {width, height};
         }
+
+        QHash<int, QPointer<DatabaseWidget>>& registry()
+        {
+            static QHash<int, QPointer<DatabaseWidget>> databases;
+            return databases;
+        }
     } // namespace
 
-    QuickImageProvider::QuickImageProvider(DatabaseWidget* dbWidget)
+    QuickImageProvider::QuickImageProvider()
         : QQuickImageProvider(QQuickImageProvider::Pixmap)
-        , m_dbWidget(dbWidget)
     {
+    }
+
+    int QuickImageProvider::registerDatabase(DatabaseWidget* dbWidget)
+    {
+        static int nextKey = 0;
+        registry().insert(++nextKey, dbWidget);
+        return nextKey;
+    }
+
+    void QuickImageProvider::unregisterDatabase(int key)
+    {
+        registry().remove(key);
     }
 
     QPixmap QuickImageProvider::requestPixmap(const QString& id, QSize* size, const QSize& requestedSize)
@@ -57,9 +76,10 @@ namespace ModernUI
         if (parts.size() >= 3 && parts[0] == QLatin1String("icon")) {
             const QColor color(QLatin1Char('#') + parts[2]);
             pixmap = themedIcon(parts[1], color.isValid() ? color : QColor(Qt::black)).pixmap(target);
-        } else if (parts.size() >= 2 && m_dbWidget && m_dbWidget->database()) {
-            auto root = m_dbWidget->database()->rootGroup();
-            const auto uuid = Tools::hexToUuid(parts[1]);
+        } else if (parts.size() >= 3) {
+            auto dbWidget = registry().value(parts[1].toInt());
+            auto root = dbWidget && dbWidget->database() ? dbWidget->database()->rootGroup() : nullptr;
+            const auto uuid = Tools::hexToUuid(parts[2]);
             if (parts[0] == QLatin1String("avatar") && root) {
                 if (auto entry = root->findEntryByUuid(uuid)) {
                     pixmap = entryAvatarPixmap(entry,

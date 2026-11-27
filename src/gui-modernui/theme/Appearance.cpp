@@ -19,6 +19,8 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 
 #include "core/Config.h"
@@ -406,5 +408,123 @@ namespace ModernUI
             error->clear();
         }
         return qss;
+    }
+    namespace
+    {
+        const QString ThemeFormat = QStringLiteral("keepassxc-modern-theme");
+        constexpr int ThemeVersion = 1;
+        const QRegularExpression HexColor(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+
+        QJsonObject colorsToJson(const ColorMap& colors)
+        {
+            QJsonObject object;
+            for (const auto role : Appearance::colorRoles()) {
+                if (colors.contains(role)) {
+                    object.insert(RoleNames.toString(role), colors.value(role).name());
+                }
+            }
+            return object;
+        }
+
+        ColorMap colorsFromJson(const QJsonObject& object)
+        {
+            ColorMap colors;
+            for (const auto role : Appearance::colorRoles()) {
+                const auto value = object.value(RoleNames.toString(role)).toString();
+                if (HexColor.match(value).hasMatch()) {
+                    colors.insert(role, QColor(value));
+                }
+            }
+            return colors;
+        }
+
+        template <typename Enum>
+        Enum enumFromJson(const QJsonObject& object, const char* key, const Names<Enum>& names, Enum fallback)
+        {
+            return names.fromString(object.value(QLatin1String(key)).toString(), fallback);
+        }
+    } // namespace
+
+    QByteArray Appearance::toThemeFile(const QString& name) const
+    {
+        QJsonObject object;
+        object.insert(QStringLiteral("format"), ThemeFormat);
+        object.insert(QStringLiteral("version"), ThemeVersion);
+        object.insert(QStringLiteral("name"), name.left(MaxThemeNameLength));
+        object.insert(QStringLiteral("accent"), hasCustomAccent() ? QColor(accent).name() : accentPreset(accent).id);
+        object.insert(QStringLiteral("density"), DensityNames.toString(density));
+        object.insert(QStringLiteral("corners"), CornerNames.toString(corners));
+        object.insert(QStringLiteral("avatars"), AvatarNames.toString(avatarStyle));
+        object.insert(QStringLiteral("secondaryLine"), showSecondaryLine);
+        object.insert(QStringLiteral("light"), colorsToJson(colorsLight));
+        object.insert(QStringLiteral("dark"), colorsToJson(colorsDark));
+        return QJsonDocument(object).toJson(QJsonDocument::Indented);
+    }
+
+    std::optional<Appearance> Appearance::fromThemeFile(const QByteArray& data, QString* name, QString* error)
+    {
+        auto fail = [error](const QString& message) -> std::optional<Appearance> {
+            if (error) {
+                *error = message;
+            }
+            return std::nullopt;
+        };
+        if (data.size() > MaxThemeFileSize) {
+            return fail(QObject::tr("The theme file is too large."));
+        }
+        QJsonParseError parseError;
+        const auto document = QJsonDocument::fromJson(data, &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            return fail(QObject::tr("The file is not a valid theme."));
+        }
+        const auto object = document.object();
+        if (object.value(QStringLiteral("format")).toString() != ThemeFormat) {
+            return fail(QObject::tr("The file is not a KeePassXC theme."));
+        }
+        if (object.value(QStringLiteral("version")).toInt() != ThemeVersion) {
+            return fail(QObject::tr("This theme was made for a different version of KeePassXC."));
+        }
+
+        Appearance appearance = current(); // keeps the custom style sheet (a theme never sets it)
+        const auto accentValue = object.value(QStringLiteral("accent")).toString();
+        if (HexColor.match(accentValue).hasMatch()) {
+            appearance.accent = accentValue.toLower();
+        } else {
+            appearance.accent = accentPreset(accentValue).id; // unknown ids fall back to the default accent
+        }
+        appearance.density = enumFromJson(object, "density", DensityNames, Density::Comfortable);
+        appearance.corners = enumFromJson(object, "corners", CornerNames, Corners::Default);
+        appearance.avatarStyle = enumFromJson(object, "avatars", AvatarNames, AvatarStyle::Initials);
+        appearance.showSecondaryLine = object.value(QStringLiteral("secondaryLine")).toBool(true);
+        appearance.colorsLight = colorsFromJson(object.value(QStringLiteral("light")).toObject());
+        appearance.colorsDark = colorsFromJson(object.value(QStringLiteral("dark")).toObject());
+        if (name) {
+            // Plain text, one line, bounded
+            *name = object.value(QStringLiteral("name")).toString().simplified().left(MaxThemeNameLength);
+        }
+        return appearance;
+    }
+
+    void Appearance::generatePanelColors(const QColor& tint, qreal intensity)
+    {
+        const qreal k = qBound(0.0, intensity, 1.0);
+        const qreal hue = tint.isValid() && tint.hslHueF() >= 0 ? tint.hslHueF() : 0.0;
+        auto hsl = [hue](qreal saturation, qreal lightness) { return QColor::fromHslF(hue, saturation, lightness); };
+        // Lightness ladders follow the built-in palettes (sidebar < cards < content in light, reversed in dark)
+        colorsLight = {{ColorRole::TopBar, hsl(0.30 * k, 0.975 - 0.02 * k)},
+                       {ColorRole::Sidebar, hsl(0.32 * k, 0.958 - 0.03 * k)},
+                       {ColorRole::List, hsl(0.25 * k, 0.995 - 0.015 * k)},
+                       {ColorRole::Details, hsl(0.22 * k, 1.0 - 0.012 * k)},
+                       {ColorRole::Cards, hsl(0.28 * k, 0.978 - 0.02 * k)}};
+        colorsDark = {{ColorRole::TopBar, hsl(0.22 * k, 0.11 + 0.02 * k)},
+                      {ColorRole::Sidebar, hsl(0.24 * k, 0.12 + 0.025 * k)},
+                      {ColorRole::List, hsl(0.20 * k, 0.088 + 0.02 * k)},
+                      {ColorRole::Details, hsl(0.18 * k, 0.082 + 0.018 * k)},
+                      {ColorRole::Cards, hsl(0.22 * k, 0.13 + 0.025 * k)}};
+        for (auto* map : {&colorsLight, &colorsDark}) {
+            for (auto it = map->begin(); it != map->end(); ++it) {
+                it.value() = QColor(it.value().rgb()); // opaque, as stored
+            }
+        }
     }
 } // namespace ModernUI

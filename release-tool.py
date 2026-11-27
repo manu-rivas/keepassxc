@@ -1387,7 +1387,7 @@ class I18N(Command):
         self.check_lupdate_exists(path)
         logger.info('Updating translation source files from C++ sources...')
         _run(['lupdate', '-no-ui-lines', '-disable-heuristic', 'similartext', '-locations', 'none',
-              '-extensions', 'c,cpp,h,js,mm,qrc,ui', '-no-obsolete', 'src',
+              '-extensions', 'c,cpp,h,js,mm,qml,qrc,ui', '-no-obsolete', 'src',
               '-ts', str(Path(f'share/translations/keepassxc_en.ts')), *(lupdate_args or [])],
              cwd=src_dir, path=path, capture_output=False)
         logger.info('Translation source files updated.')

@@ -132,6 +132,8 @@ namespace ModernUI
         // Fonts are derived from the application font, so they follow the
         // system font and the GUI/FontSizeOffset preference.
         static QFont font(TextStyle style);
+        // WCAG contrast ratio between two colors (1 to 21)
+        static qreal contrastRatio(const QColor& a, const QColor& b);
 
     private:
         Theme(bool dark, ThemeColors colors);

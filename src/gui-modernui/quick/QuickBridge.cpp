@@ -18,9 +18,15 @@
 #include "QuickBridge.h"
 
 #include <QAction>
+#include <QCursor>
 #include <QItemSelectionModel>
+#include <QMimeData>
+#include <QScopedPointer>
+#include <QTimer>
 
+#include "QuickEntryEditor.h"
 #include "QuickEntryModel.h"
+#include "QuickThemeEditor.h"
 #include "core/Clock.h"
 #include "core/Config.h"
 #include "core/Entry.h"
@@ -31,6 +37,7 @@
 #include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MainWindow.h"
+#include "gui/MessageBox.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
@@ -42,13 +49,15 @@ namespace ModernUI
                              GroupView* groupView,
                              TagView* tagView,
                              EntryView* entryView,
+                             int imageKey,
                              QObject* parent)
         : QObject(parent)
         , m_dbWidget(dbWidget)
         , m_groupView(groupView)
         , m_tagView(tagView)
         , m_entryView(entryView)
-        , m_entryModel(new QuickEntryModel(entryView, this))
+        , m_entryModel(new QuickEntryModel(entryView, imageKey, this))
+        , m_imageKey(imageKey)
     {
         connect(
             entryView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] { emitCurrentChanged(); });
@@ -70,6 +79,7 @@ namespace ModernUI
             });
         }
         connect(dbWidget, &DatabaseWidget::databaseReplaced, this, [this] {
+            closeEditor(nullptr);
             emit databaseChanged();
             emit listChanged();
             emitCurrentChanged();
@@ -121,12 +131,77 @@ namespace ModernUI
     {
         auto model = qobject_cast<GroupModel*>(groupModel());
         auto group = model ? model->groupFromIndex(index) : nullptr;
-        return group ? QStringLiteral("group/%1").arg(group->uuidToHex()) : QString();
+        return group ? QStringLiteral("group/%1/%2").arg(QString::number(m_imageKey), group->uuidToHex()) : QString();
     }
 
     void QuickBridge::clearClipboard()
     {
         clipboard()->clearCopiedText();
+    }
+
+    void QuickBridge::showEntryContextMenu(int row)
+    {
+        if (m_dbWidget && selectRow(row)) {
+            emit m_dbWidget->entryContextMenuRequested(QCursor::pos());
+        }
+    }
+
+    void QuickBridge::showGroupContextMenu(const QModelIndex& index)
+    {
+        auto selection = groupSelectionModel();
+        if (!m_dbWidget || !selection || !index.isValid()) {
+            return;
+        }
+        selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+        emit m_dbWidget->groupContextMenuRequested(QCursor::pos());
+    }
+
+    bool QuickBridge::isGroupExpanded(const QModelIndex& index) const
+    {
+        auto model = qobject_cast<GroupModel*>(groupModel());
+        auto group = model ? model->groupFromIndex(index) : nullptr;
+        return group && group->isExpanded();
+    }
+
+    void QuickBridge::setGroupExpanded(const QModelIndex& index, bool expanded)
+    {
+        auto model = qobject_cast<GroupModel*>(groupModel());
+        auto group = model ? model->groupFromIndex(index) : nullptr;
+        if (group && group->isExpanded() != expanded) {
+            group->setExpanded(expanded);
+        }
+    }
+
+    bool QuickBridge::moveEntryToGroup(int row, const QModelIndex& group, bool copy)
+    {
+        auto groups = groupModel();
+        auto entries = m_entryView ? m_entryView->model() : nullptr;
+        if (!groups || !entries || row < 0 || row >= entries->rowCount() || !group.isValid()) {
+            return false;
+        }
+        // Same data and code path as dragging a row of the Classic entry view onto the group tree
+        QScopedPointer<QMimeData> data(entries->mimeData({entries->index(row, 0)}));
+        const auto action = copy ? Qt::CopyAction : Qt::MoveAction;
+        if (!data || !groups->canDropMimeData(data.data(), action, -1, 0, group)) {
+            return false;
+        }
+        return groups->dropMimeData(data.data(), action, -1, 0, group);
+    }
+
+    int QuickBridge::findRow(const QString& prefix, int from) const
+    {
+        const int count = m_entryModel->rowCount();
+        if (prefix.isEmpty() || count == 0) {
+            return -1;
+        }
+        for (int i = 0; i < count; ++i) {
+            const int row = (qMax(0, from) + i) % count;
+            const auto title = m_entryModel->index(row, 0).data(QuickEntryModel::TitleRole).toString();
+            if (title.startsWith(prefix, Qt::CaseInsensitive)) {
+                return row;
+            }
+        }
+        return -1;
     }
 
     QString QuickBridge::listTitle() const
@@ -432,7 +507,7 @@ namespace ModernUI
     void QuickBridge::openAppearance()
     {
         if (m_dbWidget) {
-            AppearanceDialog::open(m_dbWidget);
+            QuickThemeEditorDialog::open(m_dbWidget);
         }
     }
 
@@ -443,6 +518,72 @@ namespace ModernUI
         if (action && !action->isChecked()) {
             action->trigger();
         }
+    }
+
+    QuickEntryEditor* QuickBridge::editor() const
+    {
+        return m_editor;
+    }
+
+    void QuickBridge::openEditor(Entry* entry)
+    {
+        if (entry && entry->group()) {
+            startEditor(new QuickEntryEditor(m_dbWidget, entry, nullptr, this));
+        }
+    }
+
+    void QuickBridge::openCreator(Group* parent)
+    {
+        if (parent) {
+            startEditor(new QuickEntryEditor(m_dbWidget, nullptr, parent, this));
+        }
+    }
+
+    void QuickBridge::startEditor(QuickEntryEditor* editor)
+    {
+        closeEditor(nullptr);
+        m_editor = editor;
+        connect(editor, &QuickEntryEditor::finished, this, &QuickBridge::closeEditor);
+        connect(editor, &QuickEntryEditor::moreOptionsRequested, this, &QuickBridge::moreOptionsRequested);
+        emit editorChanged();
+    }
+
+    void QuickBridge::closeEditor(Entry* select)
+    {
+        if (auto editor = m_editor.data()) {
+            m_editor.clear();
+            emit editorChanged(); // QML unloads the editor and its inputs
+            editor->deleteLater();
+        }
+        if (select && m_entryView) {
+            m_entryView->setCurrentEntry(select);
+        }
+    }
+
+    void QuickBridge::onSelectionWhileEditing()
+    {
+        if (!m_editor || !m_dbWidget) {
+            return;
+        }
+        auto current = currentEntry();
+        if (!m_editor->creating() && current == m_editor->entry()) {
+            return;
+        }
+        // The user picked another entry while editing
+        if (m_editor->modified()) {
+            auto result = MessageBox::question(m_dbWidget,
+                                               tr("Discard changes?"),
+                                               tr("You have unsaved changes to the entry you were editing."),
+                                               MessageBox::Discard | MessageBox::Cancel,
+                                               MessageBox::Cancel);
+            if (result == MessageBox::Cancel) {
+                if (!m_editor->creating() && m_editor->entry()) {
+                    m_entryView->setCurrentEntry(m_editor->entry());
+                }
+                return;
+            }
+        }
+        closeEditor(nullptr);
     }
 
     void QuickBridge::emitCurrentChanged()

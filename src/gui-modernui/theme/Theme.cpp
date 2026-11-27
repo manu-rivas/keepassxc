@@ -272,6 +272,11 @@ namespace ModernUI
         return theme;
     }
 
+    qreal Theme::contrastRatio(const QColor& a, const QColor& b)
+    {
+        return contrast(a, b);
+    }
+
     bool Theme::isDark() const
     {
         return m_dark;

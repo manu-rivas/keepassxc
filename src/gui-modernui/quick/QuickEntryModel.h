@@ -44,13 +44,13 @@ namespace ModernUI
             UsernameRole,
             UrlRole,
             SecondaryRole, // username, else URL (list subtitle)
-            AvatarRole, // image provider id of the avatar ("avatar/<uuid>/<revision>")
+            AvatarRole, // image provider id of the avatar ("avatar/<view>/<uuid>/<revision>")
             ExpiredRole,
             HasTotpRole,
             HasAttachmentsRole
         };
 
-        explicit QuickEntryModel(EntryView* entryView, QObject* parent = nullptr);
+        QuickEntryModel(EntryView* entryView, int imageKey, QObject* parent = nullptr);
 
         QHash<int, QByteArray> roleNames() const override;
         QVariant data(const QModelIndex& index, int role) const override;
@@ -63,6 +63,7 @@ namespace ModernUI
         void forwardDataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight);
 
         QPointer<EntryView> m_entryView;
+        int m_imageKey;
     };
 } // namespace ModernUI
 

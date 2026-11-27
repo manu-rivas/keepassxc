@@ -69,14 +69,62 @@ Rectangle {
             topMargin: 4
             bottomMargin: 8
             highlightMoveDuration: 0
+            // Mouse drags start entry drag-and-drop instead of flicking; the wheel and scroll bar still scroll
+            interactive: false
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Entries")
 
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (event) => {
+                    const delta = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 2
+                    const top = entries.originY - entries.topMargin
+                    const bottom = Math.max(top, entries.originY + entries.contentHeight + entries.bottomMargin - entries.height)
+                    entries.contentY = Math.max(top, Math.min(bottom, entries.contentY - delta))
+                }
+            }
+
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
-            Keys.onUpPressed: kpxc.selectEntry(Math.max(0, currentIndex - 1))
-            Keys.onDownPressed: kpxc.selectEntry(Math.min(count - 1, currentIndex + 1))
-            Keys.onReturnPressed: kpxc.editEntry(currentIndex)
+
+            // Keyboard: arrows, Home/End, Page Up/Down, Return to edit, type-ahead on titles
+            readonly property int pageRows: Math.max(1, Math.floor(height / theme.entryRowHeight) - 1)
+            property string typeAhead: ""
+            property bool keyboardUsed: false
+            Timer { id: typeAheadReset; interval: 900; onTriggered: entries.typeAhead = "" }
+            Keys.onPressed: (event) => {
+                keyboardUsed = true
+                let target = -1
+                switch (event.key) {
+                case Qt.Key_Up: target = Math.max(0, currentIndex - 1); break
+                case Qt.Key_Down: target = Math.min(count - 1, currentIndex + 1); break
+                case Qt.Key_Home: target = 0; break
+                case Qt.Key_End: target = count - 1; break
+                case Qt.Key_PageUp: target = Math.max(0, currentIndex - pageRows); break
+                case Qt.Key_PageDown: target = Math.min(count - 1, currentIndex + pageRows); break
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                    if (event.modifiers === Qt.NoModifier && currentIndex >= 0) {
+                        kpxc.editEntry(currentIndex)
+                        event.accepted = true
+                    }
+                    return
+                default:
+                    if (event.text.length === 1 && event.text.trim().length === 1
+                        && (event.modifiers & ~Qt.ShiftModifier) === 0) {
+                        const fresh = typeAhead.length === 0
+                        typeAhead += event.text
+                        typeAheadReset.restart()
+                        target = kpxc.findRow(typeAhead, fresh ? currentIndex + 1 : Math.max(0, currentIndex))
+                        event.accepted = true
+                        if (target < 0) return
+                    } else {
+                        return
+                    }
+                }
+                if (target >= 0 && count > 0) kpxc.selectEntry(target)
+                event.accepted = true
+            }
 
             delegate: Item {
                 id: entryRow
@@ -95,9 +143,58 @@ Rectangle {
                 Accessible.name: title
 
                 HoverHandler { id: rowHover }
-                TapHandler {
-                    onTapped: { entries.forceActiveFocus(); kpxc.selectEntry(entryRow.index) }
-                    onDoubleTapped: kpxc.editEntry(entryRow.index)
+
+                // Drag onto a group in the sidebar to move the entry
+                Rectangle {
+                    id: dragProxy
+                    property int entryRow: entryRow.index
+                    width: dragLabel.implicitWidth + 28
+                    height: 30
+                    radius: 15
+                    color: panel.pal.textPrimary
+                    visible: Drag.active
+                    opacity: 0.92
+                    z: 10
+                    Drag.active: rowMouse.drag.active
+                    Drag.keys: ["kpxc-entry"]
+                    Drag.hotSpot.x: 14
+                    Drag.hotSpot.y: 15
+                    Text {
+                        id: dragLabel
+                        anchors.centerIn: parent
+                        text: entryRow.title
+                        font: theme.bodyStrongFont
+                        color: panel.pal.content
+                    }
+                    states: State {
+                        when: rowMouse.drag.active
+                        ParentChange { target: dragProxy; parent: panel.Window.contentItem }
+                    }
+                }
+                // Click selects, double-click edits, right-click opens the existing entry context menu
+                // (copy, auto-type, open URL, clone, move, delete...), dragging starts drag-and-drop.
+                MouseArea {
+                    id: rowMouse
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    drag.target: dragProxy
+                    drag.threshold: 6
+                    onPressed: (mouse) => {
+                        entries.forceActiveFocus()
+                        entries.keyboardUsed = false
+                        if (mouse.button === Qt.RightButton) {
+                            kpxc.showEntryContextMenu(entryRow.index)
+                        } else {
+                            kpxc.selectEntry(entryRow.index)
+                            dragProxy.x = mouse.x - dragProxy.Drag.hotSpot.x
+                            dragProxy.y = mouse.y - dragProxy.Drag.hotSpot.y
+                        }
+                    }
+                    onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) kpxc.editEntry(entryRow.index) }
+                    onReleased: {
+                        if (drag.active)
+                            dragProxy.Drag.drop()
+                    }
                 }
 
                 Rectangle {
@@ -110,6 +207,10 @@ Rectangle {
                     color: entryRow.isCurrent ? (entries.activeFocus ? panel.pal.surfaceSelected
                                                                      : panel.pal.surfaceSelectedInactive)
                                               : rowHover.hovered ? panel.pal.surfaceHover : "transparent"
+                    // Focus ring while navigating with the keyboard
+                    border.width: entryRow.isCurrent && entries.activeFocus && entries.keyboardUsed ? 1.5 : 0
+                    border.color: panel.pal.focusRing
+                    Behavior on color { ColorAnimation { duration: 110 } }
                 }
 
                 RowLayout {

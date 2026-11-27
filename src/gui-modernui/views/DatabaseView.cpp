@@ -44,6 +44,7 @@
 #include "gui/DatabaseWidget.h"
 #include "gui/MessageBox.h"
 #ifdef KPXC_FEATURE_MODERNUI_QUICK
+#include "gui-modernui/quick/QuickBridge.h"
 #include "gui-modernui/quick/QuickDatabaseView.h"
 #endif
 #include "gui/entry/EditEntryWidget.h"
@@ -122,6 +123,14 @@ namespace ModernUI
                 m_quickView = quick;
                 m_splitter->hide();
                 layout->addWidget(quick);
+                // "More options" in the Qt Quick editor: the standard editor for the remaining settings
+                connect(quick->bridge(), &QuickBridge::moreOptionsRequested, this, [this](Entry* entry) {
+                    if (entry && m_dbWidget && m_entryView) {
+                        m_allowClassicEditor = true;
+                        m_entryView->setCurrentEntry(entry);
+                        m_dbWidget->switchToEntryEdit();
+                    }
+                });
             } else {
                 qWarning("Modern UI: the Qt Quick view could not be loaded; using the Widgets view.");
                 delete quick;
@@ -195,10 +204,8 @@ namespace ModernUI
             }
             return;
         }
-        if (m_allowClassicEditor || m_quickView) {
-            // "More options" explicitly asked for the full standard editor. The Qt Quick view has no editor
-            // of its own yet and uses the standard one.
-            return;
+        if (m_allowClassicEditor) {
+            return; // "More options" explicitly asked for the full standard editor
         }
 
         // Redirect New/Edit (toolbar, menus, shortcuts, double-click) to the Modern editor.
@@ -207,6 +214,16 @@ namespace ModernUI
         Group* parent = m_dbWidget->currentGroup();
         classicEditor->clear(); // do not leave the loaded entry (incl. password) in the hidden editor
         m_dbWidget->switchToMainView(false); // discards a pending new entry, commits nothing
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        if (m_quickView) {
+            if (create && parent) {
+                m_quickView->bridge()->openCreator(parent);
+            } else if (entry && entry->group()) {
+                m_quickView->bridge()->openEditor(entry);
+            }
+            return;
+        }
+#endif
         if (create && parent) {
             openCreator(parent);
         } else if (entry && entry->group()) {
@@ -358,7 +375,7 @@ namespace ModernUI
         m_copyToast->applyTheme(theme);
 #ifdef KPXC_FEATURE_MODERNUI_QUICK
         if (m_quickView) {
-            m_quickView->applyTheme();
+            QuickDatabaseView::refreshTheme();
         }
 #endif
         m_applyingTheme = false;

@@ -38,17 +38,52 @@ Rectangle {
 
     EmptyState {
         anchors.fill: parent
-        visible: !kpxc.hasEntry
+        visible: !kpxc.hasEntry && !editorLoader.active
         pal: panel.pal
         iconName: "key"
         title: qsTr("No entry selected")
         message: qsTr("Select an entry to see its details.")
     }
 
+    // A short fade when another entry is shown
+    property int shownRow: -1
+    Connections {
+        target: kpxc
+        function onCurrentChanged() {
+            if (kpxc.currentRow !== panel.shownRow) {
+                panel.shownRow = kpxc.currentRow
+                fadeIn.restart()
+            }
+        }
+        function onEditorChanged() {
+            if (kpxc.editor) {
+                editorLoader.session = kpxc.editor
+                editorLoader.active = true
+            } else {
+                // Destroy the editor (and the inputs holding secrets) before dropping the session
+                editorLoader.active = false
+                editorLoader.session = null
+            }
+        }
+    }
+    NumberAnimation { id: fadeIn; target: flick; property: "opacity"; from: 0.35; to: 1; duration: 160; easing.type: Easing.OutCubic }
+
+    Loader {
+        id: editorLoader
+        objectName: "modernQuickEditorLoader"
+        property var session: null
+        anchors.fill: parent
+        z: 5
+        active: false
+        sourceComponent: Component {
+            EntryEditor { editor: editorLoader.session }
+        }
+    }
+
     Flickable {
         id: flick
         anchors.fill: parent
-        visible: kpxc.hasEntry
+        visible: kpxc.hasEntry && !editorLoader.active
         contentHeight: content.implicitHeight + 48
         clip: true
         boundsBehavior: Flickable.StopAtBounds

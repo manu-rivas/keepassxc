@@ -57,6 +57,7 @@ namespace ModernUI
     QuickTheme::QuickTheme(QObject* parent)
         : QObject(parent)
     {
+        connect(Appearance::notifier(), &AppearanceNotifier::changed, this, &QuickTheme::refresh);
         refresh();
     }
 

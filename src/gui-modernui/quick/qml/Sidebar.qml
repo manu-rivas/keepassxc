@@ -103,20 +103,45 @@ Rectangle {
                 implicitWidth: groups.width
                 implicitHeight: theme.sidebarRowHeight
                 readonly property bool active: current || selected
+                readonly property var modelIndex: groups.index(row, column)
+                Accessible.role: Accessible.TreeItem
+                Accessible.name: display
 
                 Rectangle {
                     anchors.fill: parent
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
                     radius: theme.radiusMd
-                    color: groupRow.active ? sidebar.pal.surfaceSelected
-                                           : hover.hovered ? sidebar.pal.surfaceHover : "transparent"
+                    color: drop.containsDrag ? Qt.rgba(sidebar.pal.accent.r, sidebar.pal.accent.g, sidebar.pal.accent.b, 0.18)
+                         : groupRow.active ? sidebar.pal.surfaceSelected
+                         : hover.hovered ? sidebar.pal.surfaceHover : "transparent"
+                    border.width: drop.containsDrag ? 1.5 : (groupRow.active && groups.activeFocus ? 1.5 : 0)
+                    border.color: drop.containsDrag ? sidebar.pal.accent : sidebar.pal.focusRing
+                    Behavior on color { ColorAnimation { duration: 100 } }
                 }
                 HoverHandler { id: hover }
                 TapHandler {
-                    onTapped: groups.selectionModel.setCurrentIndex(groups.index(groupRow.row, groupRow.column),
-                                                                    ItemSelectionModel.ClearAndSelect)
-                    onDoubleTapped: groups.toggleExpanded(groupRow.row)
+                    onTapped: {
+                        groups.forceActiveFocus()
+                        groups.selectionModel.setCurrentIndex(groupRow.modelIndex, ItemSelectionModel.ClearAndSelect)
+                    }
+                    onDoubleTapped: groups.toggle(groupRow.row)
+                }
+                // Existing group context menu (new, edit, delete, sort...)
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: kpxc.showGroupContextMenu(groupRow.modelIndex)
+                }
+                // Drop an entry here to move it (hold Option/Alt to copy), through GroupModel's drop handling
+                DropArea {
+                    id: drop
+                    anchors.fill: parent
+                    keys: ["kpxc-entry"]
+                    onDropped: (event) => {
+                        const copy = (event.modifiers & Qt.AltModifier) !== 0
+                        if (kpxc.moveEntryToGroup(event.source.entryRow, groupRow.modelIndex, copy))
+                            event.accept(copy ? Qt.CopyAction : Qt.MoveAction)
+                    }
                 }
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
@@ -129,18 +154,20 @@ Rectangle {
                         Text {
                             anchors.centerIn: parent
                             visible: groupRow.hasChildren
-                            text: groupRow.expanded ? "▾" : "▸"
-                            font.pixelSize: 11
+                            text: "›"
+                            rotation: groupRow.expanded ? 90 : 0
+                            font.pixelSize: 15
                             color: sidebar.pal.textTertiary
+                            Behavior on rotation { NumberAnimation { duration: 120 } }
                         }
-                        TapHandler { onTapped: groups.toggleExpanded(groupRow.row) }
+                        TapHandler { onTapped: groups.toggle(groupRow.row) }
                     }
                     Image {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 16
                         height: 16
                         sourceSize: Qt.size(16 * Screen.devicePixelRatio, 16 * Screen.devicePixelRatio)
-                        source: "image://modern/" + kpxc.groupIcon(groups.index(groupRow.row, groupRow.column))
+                        source: "image://modern/" + kpxc.groupIcon(groupRow.modelIndex)
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -153,15 +180,31 @@ Rectangle {
                 }
             }
 
-            function expandTopLevel() {
-                if (rows > 0) {
-                    expandRecursively(0, 1)
+            // Expansion is stored in the groups (Group::isExpanded), like the Classic tree
+            function toggle(row) {
+                toggleExpanded(row)
+                kpxc.setGroupExpanded(index(row, 0), isExpanded(row))
+            }
+            function syncExpansion() {
+                // Expanding a row inserts its children below it, so they are visited by the same loop
+                for (let r = 0; r < rows; ++r) {
+                    if (!isExpanded(r) && kpxc.isGroupExpanded(index(r, 0)))
+                        expand(r)
                 }
             }
-            Component.onCompleted: expandTopLevel()
+            Keys.onPressed: (event) => {
+                const r = currentRow
+                if (r < 0) return
+                if (event.key === Qt.Key_Right && !isExpanded(r)) { toggle(r); event.accepted = true }
+                else if (event.key === Qt.Key_Left && isExpanded(r)) { toggle(r); event.accepted = true }
+            }
+            activeFocusOnTab: true
+            keyNavigationEnabled: true
+            Component.onCompleted: syncExpansion()
             Connections {
-                target: kpxc
-                function onDatabaseChanged() { groups.expandTopLevel() }
+                target: kpxc.groupModel
+                function onModelReset() { Qt.callLater(groups.syncExpansion) }
+                function onRowsInserted() { Qt.callLater(groups.syncExpansion) }
             }
         }
 

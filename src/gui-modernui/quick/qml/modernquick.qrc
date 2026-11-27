@@ -4,14 +4,22 @@
         <file>CopyToast.qml</file>
         <file>DatabaseView.qml</file>
         <file>DetailField.qml</file>
+        <file>EditRow.qml</file>
         <file>EmptyState.qml</file>
         <file>EntryDetails.qml</file>
+        <file>EntryEditor.qml</file>
         <file>EntryList.qml</file>
         <file>IconButton.qml</file>
         <file>ModernIcon.qml</file>
         <file>NavItem.qml</file>
+        <file>PlainInput.qml</file>
+        <file>Segmented.qml</file>
         <file>Sidebar.qml</file>
+        <file>TagEditor.qml</file>
         <file>TextButton.qml</file>
+        <file>ThemeEditor.qml</file>
+        <file>ThemePreview.qml</file>
+        <file>Toggle.qml</file>
         <file>TotpRing.qml</file>
     </qresource>
 </RCC>

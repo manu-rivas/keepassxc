@@ -6,6 +6,7 @@ list(APPEND gui_SOURCES
         gui-modernui/InterfaceModeComboBox.cpp
         gui-modernui/theme/Appearance.cpp
         gui-modernui/theme/Theme.cpp
+        gui-modernui/theme/ThemeFiles.cpp
         gui-modernui/components/CategoryListDelegate.cpp
         gui-modernui/components/Components.cpp
         gui-modernui/components/CopyToast.cpp
@@ -28,9 +29,11 @@ if(KPXC_FEATURE_MODERNUI_QUICK)
     list(APPEND gui_SOURCES
             gui-modernui/quick/QuickBridge.cpp
             gui-modernui/quick/QuickDatabaseView.cpp
+            gui-modernui/quick/QuickEntryEditor.cpp
             gui-modernui/quick/QuickEntryModel.cpp
             gui-modernui/quick/QuickImageProvider.cpp
             gui-modernui/quick/QuickTheme.cpp
+            gui-modernui/quick/QuickThemeEditor.cpp
             gui-modernui/quick/SecretText.cpp
             gui-modernui/quick/qml/modernquick.qrc)
     set(modernui_LIBRARIES Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets)

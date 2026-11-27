@@ -17,13 +17,19 @@
 
 #include "QuickDatabaseView.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QEvent>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWidget>
+#include <QQuickWindow>
 #include <QVBoxLayout>
 
 #include "QuickBridge.h"
+#include "QuickEntryEditor.h"
 #include "QuickImageProvider.h"
 #include "QuickTheme.h"
 #include "SecretText.h"
@@ -39,6 +45,9 @@ namespace ModernUI
 {
     namespace
     {
+        QPointer<QQmlEngine> s_engine;
+        QPointer<QuickTheme> s_theme;
+
         void registerTypes()
         {
             static bool registered = false;
@@ -50,9 +59,38 @@ namespace ModernUI
             qmlRegisterType<SecretText>("org.keepassxc.modern", 1, 0, "SecretText");
             qmlRegisterUncreatableType<QuickBridge>(
                 "org.keepassxc.modern", 1, 0, "Bridge", QStringLiteral("Provided by KeePassXC"));
+            qmlRegisterUncreatableType<QuickEntryEditor>(
+                "org.keepassxc.modern", 1, 0, "EditorSession", QStringLiteral("Provided by KeePassXC"));
             qRegisterMetaType<QuickPalette>();
         }
     } // namespace
+
+    QQmlEngine* QuickDatabaseView::sharedEngine()
+    {
+        if (!s_engine) {
+            registerTypes();
+            // Lives as long as the application; offline only (QML and images come from resources and the
+            // in-process image provider).
+            s_engine = new QQmlEngine(QCoreApplication::instance());
+            s_engine->addImageProvider(QStringLiteral("modern"), new QuickImageProvider());
+            s_theme = new QuickTheme(s_engine);
+            s_engine->rootContext()->setContextProperty(QStringLiteral("theme"), s_theme);
+        }
+        return s_engine;
+    }
+
+    QuickTheme* QuickDatabaseView::sharedTheme()
+    {
+        sharedEngine();
+        return s_theme;
+    }
+
+    void QuickDatabaseView::refreshTheme()
+    {
+        if (s_theme) {
+            s_theme->refresh();
+        }
+    }
 
     QuickDatabaseView::QuickDatabaseView(DatabaseWidget* dbWidget,
                                          GroupView* groupView,
@@ -60,37 +98,61 @@ namespace ModernUI
                                          EntryView* entryView,
                                          QWidget* parent)
         : QWidget(parent)
-        , m_quick(new QQuickWidget(this))
-        , m_bridge(new QuickBridge(dbWidget, groupView, tagView, entryView, this))
-        , m_theme(new QuickTheme(this))
+        , m_quick(new QQuickWidget(sharedEngine(), this))
+        , m_bridge(nullptr)
+        , m_context(new QQmlContext(sharedEngine()->rootContext(), this))
+        , m_imageKey(QuickImageProvider::registerDatabase(dbWidget))
     {
         setObjectName(QStringLiteral("modernQuickView"));
-        registerTypes();
+        m_bridge = new QuickBridge(dbWidget, groupView, tagView, entryView, m_imageKey, this);
 
         auto layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(m_quick);
 
         m_quick->setObjectName(QStringLiteral("modernQuickWidget"));
-        m_quick->setResizeMode(QQuickWidget::SizeRootObjectToView);
         m_quick->setFocusPolicy(Qt::StrongFocus);
-        m_quick->setClearColor(m_theme->main().background);
+        m_quick->installEventFilter(this);
+        updateClearColor();
+        connect(sharedTheme(), &QuickTheme::changed, this, &QuickDatabaseView::updateClearColor);
 
-        auto engine = m_quick->engine();
-        // Offline only: QML and images come from the application resources; no network access manager use.
-        engine->addImageProvider(QStringLiteral("modern"), new QuickImageProvider(dbWidget));
-        engine->rootContext()->setContextProperty(QStringLiteral("kpxc"), m_bridge);
-        engine->rootContext()->setContextProperty(QStringLiteral("theme"), m_theme);
-
-        m_quick->setSource(QUrl(QStringLiteral("qrc:/modernquick/DatabaseView.qml")));
-        if (m_quick->status() == QQuickWidget::Ready && m_quick->rootObject()) {
+        // Per-view context: the shared engine's root context provides "theme", this one adds "kpxc"
+        m_context->setContextProperty(QStringLiteral("kpxc"), m_bridge);
+        QQmlComponent component(sharedEngine(), QUrl(QStringLiteral("qrc:/modernquick/DatabaseView.qml")));
+        QObject* object = component.isReady() ? component.create(m_context) : nullptr;
+        m_root = qobject_cast<QQuickItem*>(object);
+        if (m_root) {
+            m_root->setParent(this);
+            m_root->setParentItem(m_quick->quickWindow()->contentItem());
+            m_root->setSize(m_quick->size());
             m_ready = true;
         } else {
+            delete object;
             // QML diagnostics contain file/line information only (no database content)
-            for (const auto& error : m_quick->errors()) {
+            for (const auto& error : component.errors()) {
                 qWarning() << "Modern UI Qt Quick:" << error.toString();
             }
         }
+    }
+
+    QuickDatabaseView::~QuickDatabaseView()
+    {
+        // The scene goes first: its bindings reference the bridge and the context
+        delete m_root.data();
+        QuickImageProvider::unregisterDatabase(m_imageKey);
+    }
+
+    bool QuickDatabaseView::eventFilter(QObject* watched, QEvent* event)
+    {
+        if (watched == m_quick && event->type() == QEvent::Resize && m_root) {
+            m_root->setSize(m_quick->size());
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void QuickDatabaseView::updateClearColor()
+    {
+        m_quick->setClearColor(sharedTheme()->main().background);
     }
 
     bool QuickDatabaseView::isReady() const
@@ -98,15 +160,14 @@ namespace ModernUI
         return m_ready;
     }
 
-    void QuickDatabaseView::applyTheme()
-    {
-        m_theme->refresh();
-        m_quick->setClearColor(m_theme->main().background);
-    }
-
     QQuickWidget* QuickDatabaseView::quickWidget() const
     {
         return m_quick;
+    }
+
+    QQuickItem* QuickDatabaseView::rootItem() const
+    {
+        return m_root;
     }
 
     QuickBridge* QuickDatabaseView::bridge() const

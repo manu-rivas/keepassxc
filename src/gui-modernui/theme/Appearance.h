@@ -24,6 +24,8 @@
 #include <QObject>
 #include <QString>
 
+#include <optional>
+
 namespace ModernUI
 {
     enum class Density
@@ -140,6 +142,25 @@ namespace ModernUI
          */
         static QString loadCustomStyleSheet(const QString& path, QString* error = nullptr);
         static constexpr qint64 MaxCustomStyleSheetSize = 256 * 1024;
+
+        /**
+         * Theme files (".kpxctheme"): a JSON snapshot of this appearance (accent, panel colors for light and
+         * dark, density, corners, avatar style, secondary line) plus a display name. Data only: colors must
+         * be "#rrggbb", names come from fixed lists, unknown keys are ignored, at most MaxThemeFileSize bytes.
+         * A theme never sets the custom style sheet; the current one is kept. Text contrast is enforced by
+         * Theme for any panel color, so a theme cannot hide text or warnings.
+         */
+        QByteArray toThemeFile(const QString& name) const;
+        static std::optional<Appearance>
+        fromThemeFile(const QByteArray& data, QString* name = nullptr, QString* error = nullptr);
+        static constexpr qint64 MaxThemeFileSize = 64 * 1024;
+        static constexpr int MaxThemeNameLength = 64;
+
+        /**
+         * Generates panel colors for light and dark from a tint: `intensity` 0 gives the neutral defaults,
+         * 1 clearly tinted surfaces. The accent and the other settings are kept.
+         */
+        void generatePanelColors(const QColor& tint, qreal intensity);
 
         QString accent = QStringLiteral("emerald");
         Density density = Density::Comfortable;

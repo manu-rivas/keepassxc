@@ -18,12 +18,16 @@
 #ifndef KEEPASSXC_MODERNUI_QUICKDATABASEVIEW_H
 #define KEEPASSXC_MODERNUI_QUICKDATABASEVIEW_H
 
+#include <QPointer>
 #include <QWidget>
 
 class DatabaseWidget;
 class EntryView;
 class GroupView;
 class TagView;
+class QQmlContext;
+class QQmlEngine;
+class QQuickItem;
 class QQuickWidget;
 
 namespace ModernUI
@@ -35,9 +39,11 @@ namespace ModernUI
      * Qt Quick rendering of the Modern three-column view (sidebar | entries | details), hosted in a
      * QQuickWidget inside the Widgets DatabaseView. Used in the "modern-quick" interface mode.
      *
-     * The QML scene only presents data and sends requests through QuickBridge; the DatabaseWidget keeps
-     * owning the database, models, selection, actions and lock lifecycle. If the scene fails to load,
-     * isReady() is false and DatabaseView keeps its Widgets columns.
+     * All database tabs share one QML engine (types, components and images are loaded once); each view
+     * gets its own context with its own "kpxc" bridge. The QML scene only presents data and sends requests
+     * through QuickBridge; the DatabaseWidget keeps owning the database, models, selection, actions and
+     * lock lifecycle. If the scene fails to load, isReady() is false and DatabaseView keeps its Widgets
+     * columns.
      */
     class QuickDatabaseView : public QWidget
     {
@@ -49,17 +55,31 @@ namespace ModernUI
                           TagView* tagView,
                           EntryView* entryView,
                           QWidget* parent = nullptr);
+        ~QuickDatabaseView() override;
 
         bool isReady() const;
-        void applyTheme();
 
         QQuickWidget* quickWidget() const;
+        QQuickItem* rootItem() const;
         QuickBridge* bridge() const;
 
+        // The engine shared by every Qt Quick view (created on first use) and its theme object
+        static QQmlEngine* sharedEngine();
+        static QuickTheme* sharedTheme();
+        // Re-reads the theme for all Qt Quick views
+        static void refreshTheme();
+
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override;
+
     private:
+        void updateClearColor();
+
         QQuickWidget* m_quick;
         QuickBridge* m_bridge;
-        QuickTheme* m_theme;
+        QQmlContext* m_context;
+        QPointer<QQuickItem> m_root;
+        int m_imageKey;
         bool m_ready = false;
     };
 } // namespace ModernUI
