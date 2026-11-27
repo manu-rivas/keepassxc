@@ -22,6 +22,12 @@ security properties. The first step is already implemented on the branch `featur
 |---|---|
 | ![Qt Quick entry editor, light](screenshots/quick-editor-light.png) | ![Qt Quick entry editor, dark](screenshots/quick-editor-dark.png) |
 
+**Group editor**:
+
+| Light | Dark |
+|---|---|
+| ![Qt Quick group editor, light](screenshots/quick-group-editor-light.png) | ![Qt Quick group editor, dark](screenshots/quick-group-editor-dark.png) |
+
 **Theme editor** (palettes, generator, accent, per-area colors, contrast check, theme files):
 
 | Light | Dark |
@@ -104,8 +110,15 @@ What works now:
 - **Entry editor** (new and edit), in the details column: big title with avatar, then cards for login
   (username, password with reveal, generator and strength meter), website, custom fields (add, rename,
   protect, reveal, remove), notes, tags (chips with suggestions) and expiry (switch, date, 1/3/6/12-month
-  presets). Escape cancels, Ctrl+Return saves. *More options…* saves and opens the standard editor for
-  auto-type, browser integration, attachments, icon and history.
+  presets). Below them, collapsible sections: **Icon** (standard and custom icons, add an image),
+  **Attachments** (add, open, save, rename, remove), **Auto-Type** (on/off, custom sequence, window
+  associations), **Browser Integration** (per-entry options; options set by the group are locked),
+  **History** (restore a previous version into the editor, delete one or all) and **Advanced** (exclude from
+  reports). Escape cancels, Ctrl+Return saves. Only SSH agent, colors and properties still open the standard
+  editor.
+- **Group editor** (edit, new and clone), in the details column: icon and big name, notes, expiry, search and
+  Auto-Type as Inherit/On/Off, default Auto-Type sequence, icon (optionally applied to subgroups and
+  entries) and browser integration options. Only KeeShare and properties open the standard editor.
 - **Theme editor** (*Appearance* in the sidebar): start from a palette, generate light and dark palettes
   from any color, choose the accent, fine-tune each area, adjust density, corners, avatars and the second
   line, see a live contrast report, and import/export `.kpxctheme` files.
@@ -180,9 +193,20 @@ properties. Saving follows `EditEntryWidget::commitEntry()`: `beginUpdate()`/`en
 entry (history item and modification time handled by `Entry`), or a new `Entry` with a fresh UUID, the
 group's icon and `setGroup()`. Custom attributes owned by other features (TOTP settings, passkey data) are
 preserved. Changing selection with unsaved edits asks to discard. Locking or replacing the database closes
-the editor without saving.
+the editor without saving. Attachments are edited on a copy and committed with the entry; opening one uses
+upstream's `EntryAttachments::openAttachment()` (same temporary-file handling as the standard editor).
+History deletions are applied before the update, as `commitEntry()` does; restoring loads the old values
+into the editor and is committed by Save.
 
-**One engine.** All tabs share one `QQmlEngine`, with the `theme` and the image provider registered once.
+**Group editor.** `DatabaseView` also redirects the standard group editor. Because `EditGroupWidget` does
+not expose the group it loaded, an edit is taken as the current group (that is what
+`DatabaseWidget::switchToGroupEdit()` edits), a new group is recognised by its empty name, and a clone by
+its copied name. New groups are created by `QuickGroupEditor` on Save (fresh UUID, attached to the
+parent). A clone is confirmed through `switchToMainView(true)` and then edited; cancelling removes it.
+Saving follows `EditGroupWidget::apply()`: a temporary clone, then `Group::copyDataFrom()`.
+
+**One engine.** All tabs share one `QQmlEngine` (reference-counted by the views and the theme editor, and
+destroyed with the last of them, before `QApplication`), with the `theme` and the image provider registered once.
 Each tab gets its own child context (`kpxc`) and an image key, so `avatar/<key>/…` and `group/<key>/…`
 URLs from different databases never collide.
 
@@ -284,7 +308,7 @@ The sizes are rough relative estimates, not commitments.
 |---|---|---|---|---|
 | **Q0** | Build option, `modern-quick` mode, bridge skeleton | No | Default builds unchanged; selection tests | S, **done** |
 | **Q1** | Three-column view: navigation, list, details, copy, TOTP display, toast, theme | Display of secrets (handled by `SecretText`) | Shared selection, no secret reachable from QML, renders in light/dark | M, **done** |
-| **Q2** | Entry editor in QML: login, website, custom fields, notes, tags, expiry (same commit logic as the Widgets Modern editor). Attachments, icon, auto-type and history through *More options…* | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
+| **Q2** | Entry and group editors in QML: everything except SSH agent, colors, properties, passkeys and KeeShare (same commit logic as the standard editors) | **Yes**: password input | History item on save; preserved TOTP/passkey keys; discard on lock; secrets only in the input (tested). **Secret input approach still needs maintainer review** | L, **implemented** |
 | **Q3** | Theme editor and theme files; context menus, drag and drop, keyboard navigation, shared engine. Still to do: custom Controls style, generator popup, message banners | Generator UI only (algorithm unchanged) | All Modern-only screens in QML | M, **partly done** |
 | **Q4** | Unlock screen | **Yes**: authentication, key file, YubiKey, Touch ID | Explicit maintainer approval; same `DatabaseOpenWidget` logic behind a bridge | M |
 | **Q5** | Top bar and tabs, search field, settings, database settings, reports | Settings pages touch security options | Feature parity with the pages they replace | XL |
@@ -327,11 +351,13 @@ details; theme changes reach QML. The entry editor opens for edit and for new en
 modified, save updates the entry with a history item and keeps the TOTP settings, new entries are created
 in the current group with expiry, invalid custom fields and dates are rejected, secrets live only in the
 masked input, and locking closes the editor. It also covers context-menu requests, persisted group expansion,
-copy and move to another group, type-ahead and Home/End/Down keys, two tabs sharing one engine, theme file
+copy and move to another group, type-ahead and Home/End/Down keys, editor icon, Auto-Type, browser options,
+attachments and history restore/delete, the discard prompt when the selection changes, the group editor
+(edit, new, clone + cancel, empty name refused, icon applied to entries), two tabs sharing one engine, theme file
 round-trip and rejection of invalid or oversized files, readable contrast for generated palettes in light
 and dark, and the theme editor dialog.
 
-Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 27/27 and `ctest` 48/48 with
+Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 36/36 and `ctest` 48/48 with
 the option on (excluding `testgui`/`testguibrowser`, as in the main guide). The default build (option off)
 still builds and passes `testinterfacemode` and `testguimodernui`.
 
