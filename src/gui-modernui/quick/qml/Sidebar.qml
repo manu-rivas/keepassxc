@@ -53,13 +53,15 @@ Rectangle {
             Layout.fillWidth: true
             iconName: "layers"
             text: qsTr("All Entries")
-            selected: kpxc.allEntriesActive
+            selected: kpxc.allEntriesActive && kpxc.page.length === 0
             onClicked: kpxc.showAllEntries()
         }
         NavItem {
             Layout.fillWidth: true
             iconName: "activity"
+            objectName: "modernQuickSidebarReports"
             text: qsTr("Database Reports")
+            selected: kpxc.page === "reports"
             onClicked: kpxc.openReports()
         }
 

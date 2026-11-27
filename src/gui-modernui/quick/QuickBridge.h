@@ -27,6 +27,7 @@
 #include "QuickEntryEditor.h"
 #include "QuickGroupEditor.h"
 #include "QuickPasswordGenerator.h"
+#include "QuickReports.h"
 
 class DatabaseWidget;
 class Entry;
@@ -82,6 +83,9 @@ namespace ModernUI
         Q_PROPERTY(ModernUI::QuickEntryEditor* editor READ editor NOTIFY editorChanged)
         Q_PROPERTY(ModernUI::QuickPasswordGenerator* generator READ generator CONSTANT)
         Q_PROPERTY(ModernUI::QuickGroupEditor* groupEditor READ groupEditor NOTIFY groupEditorChanged)
+        // Full page shown over the entry list and details ("", "reports", "databaseSettings", "settings")
+        Q_PROPERTY(QString page READ page NOTIFY pageChanged)
+        Q_PROPERTY(ModernUI::QuickReports* reports READ reports NOTIFY pageChanged)
 
     public:
         enum class Secret
@@ -125,6 +129,9 @@ namespace ModernUI
         bool totpVisible() const;
 
         QuickEntryEditor* editor() const;
+        QString page() const;
+        QuickReports* reports() const;
+        int imageKey() const;
         QuickPasswordGenerator* generator() const;
         // Start editing in the Qt Quick editor (called when New/Edit is requested anywhere)
         void openEditor(Entry* entry);
@@ -159,6 +166,7 @@ namespace ModernUI
         Q_INVOKABLE void openDatabaseSettings();
         Q_INVOKABLE void openAppearance();
         Q_INVOKABLE void openSettings();
+        Q_INVOKABLE void closePage();
         // Saved-search rows that duplicate the navigation ("All Entries", "Clear Search") are hidden.
         Q_INVOKABLE bool isRedundantTag(int row) const;
         // Image provider id of a group's icon ("group/<uuid>")
@@ -184,6 +192,7 @@ namespace ModernUI
         void clipboardCountdown(int percentage, const QString& message);
         void editorChanged();
         void groupEditorChanged();
+        void pageChanged();
         // The group editor asked for the standard group editor (KeeShare, restriction key, properties)
         void groupMoreOptionsRequested(Group* group);
         // The editor asked for the standard editor (auto-type, attachments, icon, history...)
@@ -208,6 +217,8 @@ namespace ModernUI
         int m_imageKey;
         QPointer<QuickEntryEditor> m_editor;
         QPointer<QuickGroupEditor> m_groupEditor;
+        QString m_page;
+        QPointer<QuickReports> m_reports;
     };
 } // namespace ModernUI
 

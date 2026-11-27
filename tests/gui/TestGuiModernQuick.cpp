@@ -38,6 +38,7 @@
 #include "browser/BrowserService.h"
 #include "config-keepassx-tests.h"
 #include "core/Config.h"
+#include "core/DatabaseStats.h"
 #include "core/Entry.h"
 #include "core/EntryAttachments.h"
 #include "core/EntryAttributes.h"
@@ -119,6 +120,7 @@ private slots:
     void testTopBarActionsAndSearch();
     void testTopBarTabs();
     void testStandaloneGenerator();
+    void testReports();
     void testContextMenus();
     void testGroupExpansionPersisted();
     void testMoveEntryToGroup();
@@ -1360,6 +1362,92 @@ void TestGuiModernQuick::testStandaloneGenerator()
     QTest::qWaitForWindowActive(m_mainWindow.data(), 2000);
 }
 
+void TestGuiModernQuick::testReports()
+{
+    QCOMPARE(bridge()->page(), QString());
+    bridge()->openReports();
+    QCOMPARE(bridge()->page(), QStringLiteral("reports"));
+    auto reports = bridge()->reports();
+    QVERIFY(reports);
+    QTRY_VERIFY(item("modernQuickReports"));
+
+    // Statistics are DatabaseStats, as in the Widgets report
+    const DatabaseStats stats(m_dbWidget->database());
+    bool foundEntries = false;
+    for (const auto& value : reports->statistics()) {
+        const auto row = value.toMap();
+        if (row.value("name").toString() == QStringLiteral("Number of entries")) {
+            QCOMPARE(row.value("value").toString(), QString::number(stats.entryCount));
+            foundEntries = true;
+        }
+    }
+    QVERIFY(foundEntries);
+
+    // Health rows carry scores and reasons, never a password
+    QVERIFY(!reports->health().isEmpty());
+    QStringList passwords;
+    for (auto entry : m_dbWidget->database()->rootGroup()->entriesRecursive()) {
+        if (entry->password().size() > 2) {
+            passwords << entry->password();
+        }
+    }
+    QVERIFY(!passwords.isEmpty());
+    for (const auto& value : reports->health()) {
+        const auto row = value.toMap();
+        QVERIFY(!row.contains("password"));
+        for (auto it = row.cbegin(); it != row.cend(); ++it) {
+            for (const auto& password : passwords) {
+                QVERIFY2(!it.value().toString().contains(password), qPrintable(it.key()));
+            }
+        }
+    }
+
+    // Exclude from reports: the row goes away unless excluded entries are shown
+    const int before = reports->health().size();
+    const auto title = reports->health().first().toMap().value("title").toString();
+    reports->setExcluded(QStringLiteral("health"), 0, true);
+    QCOMPARE(reports->health().size(), before - 1);
+    QVERIFY(reports->anyExcluded());
+    reports->setShowExcluded(true);
+    QCOMPARE(reports->health().size(), before);
+    int excludedRow = -1;
+    for (int i = 0; i < reports->health().size(); ++i) {
+        if (reports->health().at(i).toMap().value("title").toString() == title) {
+            excludedRow = i;
+        }
+    }
+    QVERIFY(excludedRow >= 0);
+    QVERIFY(reports->excluded(QStringLiteral("health"), excludedRow));
+    reports->setExcluded(QStringLiteral("health"), excludedRow, false);
+    QVERIFY(!reports->excluded(QStringLiteral("health"), excludedRow));
+
+    // The page switches tabs in QML
+    auto page = item("modernQuickReports");
+    page->setProperty("tab", QStringLiteral("statistics"));
+    QTRY_VERIFY(item("modernQuickReportsStatistics")->isVisible());
+    page->setProperty("tab", QStringLiteral("health"));
+
+    // Editing a row closes the page and opens the Qt Quick editor
+    reports->edit(QStringLiteral("health"), 0);
+    QTRY_VERIFY(bridge()->editor());
+    QCOMPARE(bridge()->page(), QString());
+    QVERIFY(!bridge()->reports());
+    QCOMPARE(bridge()->editor()->title(), title);
+    QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
+    QTRY_VERIFY(!bridge()->editor());
+
+    // Navigation and locking leave the page
+    bridge()->openReports();
+    bridge()->showAllEntries();
+    QCOMPARE(bridge()->page(), QString());
+    bridge()->openReports();
+    QTRY_VERIFY(item("modernQuickReports"));
+    m_dbWidget->lock();
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    QCOMPARE(bridge()->page(), QString());
+    QVERIFY(!bridge()->reports());
+}
+
 void TestGuiModernQuick::testContextMenus()
 {
     selectEntry(QStringLiteral("Git Hosting"));
@@ -1698,6 +1786,17 @@ void TestGuiModernQuick::testScreenshots()
         QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-toast-%1.png").arg(theme))));
         emit clipboard() -> updateCountdown(-1, QString());
         QTest::qWait(2200);
+
+        bridge()->openReports();
+        QTRY_VERIFY(item("modernQuickReports"));
+        QTest::qWait(400);
+        QVERIFY(
+            m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-reports-%1.png").arg(theme))));
+        item("modernQuickReports")->setProperty("tab", QStringLiteral("statistics"));
+        QTest::qWait(300);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("quick-reports-statistics-%1.png").arg(theme))));
+        bridge()->closePage();
 
         openEditor(QStringLiteral("Git Hosting"));
         QTest::qWait(400);

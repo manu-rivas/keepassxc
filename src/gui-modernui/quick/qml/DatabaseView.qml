@@ -23,6 +23,7 @@ Rectangle {
         }
 
         Sidebar {
+            id: sidebar
             SplitView.preferredWidth: 240
             SplitView.minimumWidth: 180
         }
@@ -34,6 +35,21 @@ Rectangle {
             SplitView.fillWidth: true
             SplitView.minimumWidth: 320
         }
+    }
+
+    // Full pages (reports, settings) cover the entry list and details; the sidebar stays usable
+    Loader {
+        id: pageLoader
+        objectName: "modernQuickPageLoader"
+        x: sidebar.width + 1
+        width: parent.width - x
+        height: parent.height
+        active: kpxc.page.length > 0
+        sourceComponent: kpxc.page === "reports" && kpxc.reports ? reportsPage : null
+    }
+    Component {
+        id: reportsPage
+        Reports { reports: kpxc.reports }
     }
 
     CopyToast {

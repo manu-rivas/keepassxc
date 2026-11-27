@@ -84,6 +84,7 @@ namespace ModernUI
         connect(dbWidget, &DatabaseWidget::databaseLockRequested, this, [this] {
             closeEditor(nullptr);
             closeGroupEditor(nullptr);
+            closePage();
         });
         // Picking another entry or group while editing asks before discarding changes
         connect(entryView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
@@ -93,10 +94,14 @@ namespace ModernUI
             connect(groupView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
                 QTimer::singleShot(0, this, &QuickBridge::onGroupSelectionWhileEditing);
             });
+            // Navigating to a group leaves a full page (reports, settings)
+            connect(groupView->selectionModel(), &QItemSelectionModel::currentChanged, this, &QuickBridge::closePage);
         }
+        connect(dbWidget, &DatabaseWidget::searchModeActivated, this, &QuickBridge::closePage);
         connect(dbWidget, &DatabaseWidget::databaseReplaced, this, [this] {
             closeEditor(nullptr);
             closeGroupEditor(nullptr);
+            closePage();
             emit databaseChanged();
             emit listChanged();
             emitCurrentChanged();
@@ -471,6 +476,7 @@ namespace ModernUI
 
     void QuickBridge::showAllEntries()
     {
+        closePage();
         if (m_dbWidget) {
             // Same request as the "All Entries" saved search (routed through the existing SearchWidget)
             emit m_dbWidget->requestSearch(QStringLiteral("*"));
@@ -496,6 +502,7 @@ namespace ModernUI
 
     void QuickBridge::activateTag(int row)
     {
+        closePage();
         auto model = tagModel();
         if (!m_tagView || !model || row < 0 || row >= model->rowCount()) {
             return;
@@ -509,9 +516,45 @@ namespace ModernUI
 
     void QuickBridge::openReports()
     {
-        if (m_dbWidget) {
-            m_dbWidget->switchToDatabaseReports();
+        if (!m_dbWidget || m_dbWidget->isLocked()) {
+            return;
         }
+        if (m_reports) {
+            m_reports->refresh();
+        } else {
+            m_reports = new QuickReports(m_dbWidget, this, this);
+        }
+        m_page = QStringLiteral("reports");
+        emit pageChanged();
+    }
+
+    void QuickBridge::closePage()
+    {
+        if (m_page.isEmpty() && !m_reports) {
+            return;
+        }
+        auto reports = m_reports.data();
+        m_reports.clear();
+        m_page.clear();
+        emit pageChanged();
+        if (reports) {
+            reports->deleteLater();
+        }
+    }
+
+    QString QuickBridge::page() const
+    {
+        return m_page;
+    }
+
+    QuickReports* QuickBridge::reports() const
+    {
+        return m_reports;
+    }
+
+    int QuickBridge::imageKey() const
+    {
+        return m_imageKey;
     }
 
     void QuickBridge::openDatabaseSettings()
