@@ -328,7 +328,10 @@ certificate; *Generate* calls `KeeShareSettings::Own::generate()` and the key pa
 (QML sees only the signer and the fingerprint). Shortcuts list `ActionCollection`'s actions and keep changes
 pending until Save, with the conflict question of `ShortcutSettingsPage`. Only ids from a fixed table are
 written; every page uses the standard pages' strings, so their translations apply. The *Preferences* menu
-item still opens the standard settings.
+item (⌘,) and *Tools → Password Generator* open the QML settings page and the QML generator window through
+two hooks at the start of `MainWindow::switchToSettings()` and `togglePasswordGenerator()`
+(`MainWindowChrome::openPage()`); with no unlocked database on screen, Preferences opens the standard
+settings.
 
 **Context menus.** `QuickContextMenu` mirrors `MainWindow`'s existing `QMenu`s instead of defining menus of
 its own. It emits `aboutToShow` on the menu and its submenus, so `MainWindow` fills the dynamic submenus
@@ -538,6 +541,7 @@ outside it:
 | `src/config-keepassx.h.in` | `#cmakedefine KPXC_FEATURE_MODERNUI_QUICK` |
 | `src/CMakeLists.txt` | `target_link_libraries(keepassxc_gui ${modernui_LIBRARIES})` (empty unless ON) |
 | `src/gui/DatabaseWidget.cpp`, `src/gui/MainWindow.cpp` | Existing Modern hooks test `ModernUI::isModern(currentMode())` instead of `== Modern` |
+| `src/gui/MainWindow.cpp` | Start of `switchToSettings()` and `togglePasswordGenerator()`: `MainWindowChrome::openPage()` (Qt Quick only) |
 | `src/main.cpp` | `--ui` help and error text mention `modern-quick` |
 | `tests/gui/CMakeLists.txt` | `testguimodernquick` target when ON |
 | `cmake/KPXCMacDeployHelpers.cmake` | `-qmldir` for `macdeployqt` when ON |

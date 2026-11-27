@@ -67,7 +67,6 @@ namespace ModernUI
         QVariantList shortcuts() const;
 
         Q_INVOKABLE bool save(const QVariantMap& values);
-        Q_INVOKABLE void openStandard();
 
         // File and folder pickers for the "text" items with browse; returns the new text or ""
         Q_INVOKABLE QString browse(const QString& kind, const QString& current);
@@ -92,7 +91,7 @@ namespace ModernUI
 
     signals:
         void sectionsChanged();
-        // The page should close (saved, or the standard settings took over)
+        // The page should close (saved)
         void finished();
         // Shown on the page (import errors, shortcut registration errors)
         void message(const QString& text);

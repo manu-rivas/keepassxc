@@ -37,7 +37,11 @@
 #include "config-keepassx.h"
 #include "gui-modernui/InterfaceMode.h"
 #ifdef KPXC_FEATURE_MODERNUI_QUICK
+#include "gui-modernui/quick/QuickBridge.h"
+#include "gui-modernui/quick/QuickDatabaseView.h"
 #include "gui-modernui/quick/QuickTopBar.h"
+#include "gui/DatabaseTabWidget.h"
+#include "gui/DatabaseWidget.h"
 #endif
 
 namespace ModernUI::MainWindowChrome
@@ -311,5 +315,36 @@ namespace ModernUI::MainWindowChrome
             // A single open database needs no tab strip
             tabWidget->setTabBarAutoHide(true);
         }
+    }
+
+    bool openPage(QWidget* mainWindow, const QString& page)
+    {
+#ifdef KPXC_FEATURE_MODERNUI_QUICK
+        if (!mainWindow || currentMode() != InterfaceMode::ModernQuick) {
+            return false;
+        }
+        if (page == QLatin1String("passwordGenerator")) {
+            QuickGeneratorDialog::open(mainWindow);
+            return true;
+        }
+        if (page == QLatin1String("settings")) {
+            auto tabs = mainWindow->findChild<DatabaseTabWidget*>();
+            auto dbWidget = tabs ? tabs->currentDatabaseWidget() : nullptr;
+            if (!dbWidget || dbWidget->isLocked()) {
+                return false;
+            }
+            auto view = dbWidget->findChild<QuickDatabaseView*>();
+            if (!view || !view->isReady() || !view->bridge()) {
+                return false;
+            }
+            view->bridge()->openSettings();
+            return true;
+        }
+        return false;
+#else
+        Q_UNUSED(mainWindow)
+        Q_UNUSED(page)
+        return false;
+#endif
     }
 } // namespace ModernUI::MainWindowChrome

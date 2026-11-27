@@ -31,6 +31,7 @@
 #include <QQuickWidget>
 #include <QSignalSpy>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QTest>
 #include <QToolBar>
@@ -125,6 +126,7 @@ private slots:
     void testTopBarActionsAndSearch();
     void testTopBarTabs();
     void testStandaloneGenerator();
+    void testMenuActionsOpenQuickPages();
     void testReports();
     void testDatabaseSettings();
     void testApplicationSettings();
@@ -1368,6 +1370,45 @@ void TestGuiModernQuick::testStandaloneGenerator()
     dialog->close();
     QTRY_VERIFY(!dialog);
     // Give the main window back its activation for the keyboard tests that follow
+    m_mainWindow->activateWindow();
+    QTest::qWaitForWindowActive(m_mainWindow.data(), 2000);
+}
+
+void TestGuiModernQuick::testMenuActionsOpenQuickPages()
+{
+    auto settingsAction = m_mainWindow->findChild<QAction*>(QStringLiteral("actionSettings"));
+    auto generatorAction = m_mainWindow->findChild<QAction*>(QStringLiteral("actionPasswordGenerator"));
+    QVERIFY(settingsAction && generatorAction);
+    auto stack = m_mainWindow->findChild<QStackedWidget*>(QStringLiteral("stackedWidget"));
+    QVERIFY(stack);
+    const auto databases = stack->currentWidget();
+
+    // Preferences opens the QML settings page, not the standard one
+    settingsAction->trigger();
+    QTRY_COMPARE(bridge()->page(), QStringLiteral("settings"));
+    QVERIFY(!settingsAction->isChecked());
+    QCOMPARE(stack->currentWidget(), databases);
+    bridge()->closePage();
+
+    // Tools > Password Generator opens the QML generator window
+    generatorAction->trigger();
+    QPointer<ModernUI::QuickGeneratorDialog> dialog = m_mainWindow->findChild<ModernUI::QuickGeneratorDialog*>();
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->isVisible());
+    QVERIFY(!generatorAction->isChecked());
+    QCOMPARE(stack->currentWidget(), databases);
+    dialog->close();
+    QTRY_VERIFY(!dialog);
+
+    // With the database locked there is no QML page to show: the standard settings open
+    m_dbWidget->database()->markAsClean();
+    m_dbWidget->lock();
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    settingsAction->trigger();
+    QVERIFY(settingsAction->isChecked());
+    QVERIFY(stack->currentWidget() != databases);
+    settingsAction->trigger();
+    QTRY_VERIFY(!settingsAction->isChecked());
     m_mainWindow->activateWindow();
     QTest::qWaitForWindowActive(m_mainWindow.data(), 2000);
 }

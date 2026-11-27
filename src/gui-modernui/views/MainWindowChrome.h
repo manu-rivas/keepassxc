@@ -18,8 +18,10 @@
 #ifndef KEEPASSXC_MODERNUI_MAINWINDOWCHROME_H
 #define KEEPASSXC_MODERNUI_MAINWINDOWCHROME_H
 
+class QString;
 class QTabWidget;
 class QToolBar;
+class QWidget;
 
 namespace ModernUI
 {
@@ -35,6 +37,11 @@ namespace ModernUI
     namespace MainWindowChrome
     {
         void apply(QToolBar* toolBar, QTabWidget* tabWidget);
+
+        // Qt Quick renderer: opens its own page for a menu action ("settings", "passwordGenerator") instead of
+        // the standard one. Returns false when the standard page should open (other modes, or settings with no
+        // unlocked database shown in Qt Quick).
+        bool openPage(QWidget* mainWindow, const QString& page);
     } // namespace MainWindowChrome
 } // namespace ModernUI
 

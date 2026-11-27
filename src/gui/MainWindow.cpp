@@ -1175,6 +1175,13 @@ void MainWindow::switchToDatabases()
 
 void MainWindow::switchToSettings(bool enabled)
 {
+    // Modern UI (fork addition): the Qt Quick renderer opens its own settings page
+    if (enabled && ModernUI::MainWindowChrome::openPage(this, QStringLiteral("settings"))) {
+        m_ui->actionSettings->blockSignals(true);
+        m_ui->actionSettings->setChecked(false);
+        m_ui->actionSettings->blockSignals(false);
+        return;
+    }
     if (enabled) {
         m_ui->settingsWidget->loadSettings();
         m_ui->stackedWidget->setCurrentIndex(SettingsScreen);
@@ -1186,6 +1193,13 @@ void MainWindow::switchToSettings(bool enabled)
 
 void MainWindow::togglePasswordGenerator(bool enabled)
 {
+    // Modern UI (fork addition): the Qt Quick renderer opens its own generator window
+    if (enabled && ModernUI::MainWindowChrome::openPage(this, QStringLiteral("passwordGenerator"))) {
+        m_ui->actionPasswordGenerator->blockSignals(true);
+        m_ui->actionPasswordGenerator->setChecked(false);
+        m_ui->actionPasswordGenerator->blockSignals(false);
+        return;
+    }
     if (enabled) {
         m_ui->passwordGeneratorWidget->loadSettings();
         m_ui->passwordGeneratorWidget->regeneratePassword();

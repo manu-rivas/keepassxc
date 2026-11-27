@@ -1143,16 +1143,6 @@ namespace ModernUI
         return true;
     }
 
-    void QuickSettings::openStandard()
-    {
-        emit finished();
-        auto mainWindow = getMainWindow();
-        auto action = mainWindow ? mainWindow->findChild<QAction*>(QStringLiteral("actionSettings")) : nullptr;
-        if (action && !action->isChecked()) {
-            action->trigger();
-        }
-    }
-
     QString QuickSettings::browse(const QString& kind, const QString& current)
     {
         auto parent = getMainWindow();
