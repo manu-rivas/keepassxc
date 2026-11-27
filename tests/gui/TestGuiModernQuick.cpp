@@ -123,6 +123,7 @@ private slots:
     void testGroupEditorPropertiesAndPluginData();
     void testGroupEditorCloneCancel();
     void testGroupEditorIconToChildren();
+    void testSidebarGroupIconRefresh();
     void testTopBarActionsAndSearch();
     void testTopBarTabs();
     void testStandaloneGenerator();
@@ -416,10 +417,12 @@ void TestGuiModernQuick::testGroupSelectionIsShared()
     bridge()->groupSelectionModel()->setCurrentIndex(model->index(group), QItemSelectionModel::ClearAndSelect);
     QTRY_COMPARE(m_dbWidget->currentGroup(), group);
     QTRY_COMPARE(bridge()->listTitle(), group->name());
-    // group/<view key>/<uuid>: the key keeps icons of different open databases apart in the shared engine
+    // group/<view key>/<uuid>/<icon state>: the key keeps icons of different open databases apart in the shared
+    // engine, the icon state makes a changed icon a new image
     const auto icon = bridge()->groupIcon(model->index(group));
     QVERIFY2(icon.startsWith(QStringLiteral("group/")), qPrintable(icon));
-    QVERIFY2(icon.endsWith(QStringLiteral("/") + group->uuidToHex()), qPrintable(icon));
+    QCOMPARE(icon.section(QLatin1Char('/'), 2, 2), group->uuidToHex());
+    QCOMPARE(icon.section(QLatin1Char('/'), 3, 3), QString::number(group->iconNumber()));
 }
 
 void TestGuiModernQuick::testSecretsNeverExposedToQml()
@@ -1246,6 +1249,39 @@ void TestGuiModernQuick::testGroupEditorCloneCancel()
     QTRY_VERIFY(!bridge()->groupEditor());
     QTRY_VERIFY(!guard);
     QCOMPARE(parent->children().size(), count);
+}
+
+void TestGuiModernQuick::testSidebarGroupIconRefresh()
+{
+    auto group = m_dbWidget->database()->rootGroup()->children().first();
+    const auto uuid = group->uuidToHex();
+    // The sidebar image of the group (its source holds the group's uuid)
+    std::function<QString(QQuickItem*)> sourceOf = [&](QQuickItem* from) -> QString {
+        const auto source = from->property("source").toUrl().toString();
+        if (from->inherits("QQuickImage") && source.contains(QStringLiteral("group/")) && source.contains(uuid)) {
+            return source;
+        }
+        for (auto child : from->childItems()) {
+            const auto found = sourceOf(child);
+            if (!found.isEmpty()) {
+                return found;
+            }
+        }
+        return {};
+    };
+    const auto before = sourceOf(quickView()->rootItem());
+    QVERIFY(!before.isEmpty());
+
+    // Changed in the QML group editor and saved: the sidebar requests the new icon
+    openGroupEditor(group);
+    auto editorItem = item("modernQuickGroupEditor");
+    editorItem->setProperty("iconNumber", 2);
+    editorItem->setProperty("iconUuid", QString());
+    QVariant saved;
+    QVERIFY(QMetaObject::invokeMethod(editorItem, "save", Q_RETURN_ARG(QVariant, saved)));
+    QVERIFY(saved.toBool());
+    QCOMPARE(group->iconNumber(), 2);
+    QTRY_VERIFY(sourceOf(quickView()->rootItem()) != before);
 }
 
 void TestGuiModernQuick::testGroupEditorIconToChildren()

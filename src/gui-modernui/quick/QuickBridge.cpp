@@ -16,6 +16,8 @@
  */
 
 #include "QuickBridge.h"
+
+#include "core/Tools.h"
 #include "QuickPasswordGenerator.h"
 
 #include <QAction>
@@ -158,7 +160,14 @@ namespace ModernUI
     {
         auto model = qobject_cast<GroupModel*>(groupModel());
         auto group = model ? model->groupFromIndex(index) : nullptr;
-        return group ? QStringLiteral("group/%1/%2").arg(QString::number(m_imageKey), group->uuidToHex()) : QString();
+        if (!group) {
+            return {};
+        }
+        // The icon's state is part of the id, so a changed icon is a new image (Qt Quick caches by id)
+        const auto state = group->iconUuid().isNull() ? QString::number(group->iconNumber())
+                                                      : Tools::uuidToHex(group->iconUuid());
+        return QStringLiteral("group/%1/%2/%3%4")
+            .arg(QString::number(m_imageKey), group->uuidToHex(), state, group->isExpired() ? "x" : "");
     }
 
     void QuickBridge::clearClipboard()

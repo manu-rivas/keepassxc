@@ -101,6 +101,8 @@ Rectangle {
                 required property bool current
                 required property bool selected
                 required property string display
+                // Changes with the group's icon (GroupModel's dataChanged), so the icon below is requested again
+                required property var decoration
 
                 implicitWidth: groups.width
                 implicitHeight: theme.sidebarRowHeight
@@ -169,7 +171,10 @@ Rectangle {
                         width: 16
                         height: 16
                         sourceSize: Qt.size(16 * Screen.devicePixelRatio, 16 * Screen.devicePixelRatio)
-                        source: "image://modern/" + kpxc.groupIcon(groupRow.modelIndex)
+                        source: {
+                            groupRow.decoration // dependency: re-evaluated when the group changes
+                            return "image://modern/" + kpxc.groupIcon(groupRow.modelIndex)
+                        }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
