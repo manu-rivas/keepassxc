@@ -1872,6 +1872,16 @@ void TestGuiModernQuick::testEntryColorsInList()
     QCOMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(), QStringLiteral("#ffee00"));
     entry->setBackgroundColor(QString());
     QTRY_COMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(), QString());
+
+    // Through the editor, as a user does
+    openEditor(QStringLiteral("Mastodon"));
+    auto mastodon = m_dbWidget->currentSelectedEntry();
+    item("modernQuickEditor")->setProperty("fgColor", QStringLiteral("#8b4513"));
+    item("modernQuickEditor")->setProperty("bgColor", QStringLiteral("#44ee44"));
+    QVERIFY(saveEditor());
+    QCOMPARE(mastodon->foregroundColor(), QStringLiteral("#8b4513"));
+    QCOMPARE(mastodon->backgroundColor(), QStringLiteral("#44ee44"));
+    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Mastodon")), 0).data(textRole).toString(), QStringLiteral("#8b4513"));
 }
 
 void TestGuiModernQuick::testGroupExpansionPersisted()
