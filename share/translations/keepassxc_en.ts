@@ -4423,6 +4423,10 @@ Would you like to overwrite the existing attachment?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Showing the version from %1. Save to restore it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Title</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4546,19 +4550,165 @@ Would you like to overwrite the existing attachment?</source>
         <source>1 year</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Standard icon %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attachments</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
-        <source>%n attachment(s)</source>
+        <source>%n file(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <source>One-time password configured</source>
+        <source>No files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>More options: auto-type, attachments, icon, one-time password, history…</source>
+        <source>Attachment name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save %1 to disk</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto-Type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>On · %n window(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enable Auto-Type for this entry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use a custom sequence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto-Type sequence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Window associations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Window title (wildcards allowed)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Window title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Default sequence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sequence for this window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Browser Integration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some settings are set by the group and cannot be changed here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n previous version(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No previous versions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete this version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete all history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exclude from database reports</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A one-time password is configured. Set it up from the entry menu (TOTP).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>SSH agent, colors and properties…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5053,6 +5203,148 @@ This will leave your passwords and sensitive information vulnerable!
     </message>
 </context>
 <context>
+    <name>GroupEditor</name>
+    <message>
+        <source>Inherit (on)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Inherit (off)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edit group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entries</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add a note</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Expiry date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include this group&apos;s entries in searches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto-Type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow Auto-Type for this group&apos;s entries</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Default Auto-Type sequence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Inherited</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use a custom default sequence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Standard icon %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Also apply to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Subgroups</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Entries</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Browser Integration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Applies to all entries in this group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>KeeShare and properties…</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>HibpDownloader</name>
     <message>
         <source>Online password validation failed</source>
@@ -5108,6 +5400,29 @@ You can enable the DuckDuckGo website icon service in the security section of th
     </message>
     <message>
         <source>Downloading favicons (%1/%2)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>IconPicker</name>
+    <message>
+        <source>Custom icons</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Standard icons</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Icon %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add image…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7654,9 +7969,110 @@ This version is not meant for production use.</source>
         <source>You have unsaved changes to the entry you were editing.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>You have unsaved changes to the group you were editing.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ModernUI::QuickEntryEditor</name>
+    <message>
+        <source>Hide this entry from the browser extension</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Skip auto-submit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use only for HTTP Basic Auth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Do not use for HTTP Basic Auth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Confirm Overwrite Attachment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attachment &quot;%1&quot; already exists. 
+Would you like to overwrite the existing attachment?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Confirm Attachment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is a big file (%2 MB).
+Your database may get very large and reduce performance.
+
+Are you sure to add this file?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attachments</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Unable to open file(s):
+%1</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save attachments</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Confirm overwrite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Are you sure you want to overwrite the existing file &quot;%1&quot; with the attachment?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to save attachments:
+%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to open attachment:
+%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is already an attachment named &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Confirm remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Are you sure you want to remove %n attachment(s)?</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete history?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All previous versions of this entry will be deleted when you save.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>This entry no longer exists. Your changes could not be saved.</source>
         <translation type="unfinished"></translation>
@@ -7684,6 +8100,75 @@ This version is not meant for production use.</source>
     <message>
         <source>You have unsaved changes to this entry.</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ModernUI::QuickGroupEditor</name>
+    <message>
+        <source>Hide entries from browser extension</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Skip auto-submit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use only for HTTP Basic Auth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Do not use for HTTP Basic Auth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Omit WWW subdomain from matching</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This group no longer exists. Your changes could not be saved.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a name for the group.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter the expiry date as YYYY-MM-DD.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Discard changes?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You have unsaved changes to this group.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ModernUI::QuickIconLibrary</name>
+    <message>
+        <source>Images</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select Image(s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some images could not be loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>The following image(s) could not be loaded:</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -11508,6 +11993,17 @@ This option is deprecated, use --set-key-file instead.</source>
     </message>
     <message>
         <source>Press Enter to search</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Section</name>
+    <message>
+        <source>Expanded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Collapsed</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
