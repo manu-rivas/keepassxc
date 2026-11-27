@@ -313,9 +313,9 @@ QLabel[strength="good"] { color: @success@; }
     border-bottom-color: @focusRing@;
 }
 
+/* No background-color here: it would also make the indicator's fill (palette Base) transparent */
 #modernEntryEditor QCheckBox {
     color: @textPrimary@;
-    background-color: transparent;
 }
 
 /* Line edits embedded in other controls stay borderless */
@@ -601,19 +601,44 @@ QWidget[modernPage="true"] QAbstractSpinBox QLineEdit {
     padding: 0px;
 }
 
+/* Group boxes read as cards, with the title above them */
 QWidget[modernPage="true"] QGroupBox {
+    background-color: @surface@;
     border: 1px solid @border@;
-    border-radius: $radiusLg$;
-    margin-top: 20px;
-    padding: 12px 10px 10px 10px;
+    border-radius: $radiusXl$;
+    margin-top: 28px;
+    padding: 14px 14px 12px 14px;
+    font-weight: 600;
 }
 
 QWidget[modernPage="true"] QGroupBox::title {
     subcontrol-origin: margin;
     subcontrol-position: top left;
-    left: 6px;
-    padding: 0px 2px;
-    color: @textSecondary@;
+    left: 4px;
+    top: 4px;
+    padding: 0px;
+    color: @textPrimary@;
+}
+
+QWidget[modernPage="true"] QGroupBox QLabel,
+QWidget[modernPage="true"] QGroupBox QCheckBox,
+QWidget[modernPage="true"] QGroupBox QRadioButton {
+    font-weight: normal;
+}
+
+/* Thin separators instead of sunken lines */
+QWidget[modernPage="true"] QFrame[frameShape="4"],
+QWidget[modernPage="true"] QFrame[frameShape="5"] {
+    border: none;
+    background-color: @border@;
+    max-height: 1px;
+    min-height: 1px;
+}
+
+QWidget[modernPage="true"] QSplitter::handle {
+    background-color: transparent;
+    image: none;
+    width: 8px;
 }
 
 QWidget[modernPage="true"] QTableView,
@@ -626,10 +651,69 @@ QWidget[modernPage="true"] QListView {
     border-radius: $radiusMd$;
     selection-background-color: @surfaceSelected@;
     selection-color: @textPrimary@;
+    outline: 0;
+}
+
+QWidget[modernPage="true"] QListView::item {
+    padding: 6px 8px;
+    margin: 1px 4px;
+    border-radius: $radiusSm$;
+    color: @textPrimary@;
+}
+
+QWidget[modernPage="true"] QTableView::item,
+QWidget[modernPage="true"] QTreeView::item {
+    padding: 4px 8px;
+    color: @textPrimary@;
+}
+
+QWidget[modernPage="true"] QListView::item:hover,
+QWidget[modernPage="true"] QTableView::item:hover,
+QWidget[modernPage="true"] QTreeView::item:hover {
+    background-color: @surfaceHover@;
+}
+
+QWidget[modernPage="true"] QListView::item:selected,
+QWidget[modernPage="true"] QTableView::item:selected,
+QWidget[modernPage="true"] QTreeView::item:selected {
+    background-color: @surfaceSelected@;
+    color: @textPrimary@;
+}
+
+QWidget[modernPage="true"] QHeaderView {
+    background-color: transparent;
+    border: none;
+}
+
+QWidget[modernPage="true"] QHeaderView::section {
+    background-color: @content@;
+    color: @textSecondary@;
+    border: none;
+    border-bottom: 1px solid @border@;
+    padding: 6px 10px;
+    font-weight: 600;
+}
+
+QWidget[modernPage="true"] QHeaderView::section:horizontal {
+    text-align: left;
+}
+
+QWidget[modernPage="true"] QTableCornerButton::section {
+    background-color: @content@;
+    border: none;
+}
+
+/* Action button columns next to lists (attributes, attachments): compact */
+QWidget[modernPage="true"] #attributesBox QPushButton,
+QWidget[modernPage="true"] EntryAttachmentsWidget #actionsWidget QPushButton {
+    padding: 4px 12px;
+    min-height: 16px;
 }
 
 QWidget[modernPage="true"] CategoryListWidget QListWidget {
     border-radius: 0px;
+    padding-top: 8px;
+    outline: 0;
 }
 
 QWidget[modernPage="true"] QDialogButtonBox QPushButton,
@@ -790,4 +874,132 @@ QPushButton[modernRole="colorChip"]:focus {
 
 #modernAppearanceDialog QToolButton[modernRole="icon"]:disabled {
     background-color: transparent;
+}
+
+/* =========================================================================================
+   Password generator: the main window page and the popup opened from a password field.
+   Presentation only; the generator's options and logic are upstream's. The strength bar keeps
+   its own style sheet (upstream recolors it by quality).
+   ========================================================================================= */
+
+PasswordGeneratorWidget[modernPage="true"] {
+    background-color: @content@;
+}
+
+PasswordGeneratorWidget[modernCard="true"] {
+    background-color: @surface@;
+    border: 1px solid @border@;
+    border-radius: $radiusXl$;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QLabel {
+    color: @textSecondary@;
+    background-color: transparent;
+}
+
+PasswordGeneratorWidget[modernPage="true"] #editNewPassword QLineEdit {
+    font-size: 17px;
+    padding: 8px 10px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QProgressBar {
+    border-radius: 2px;
+}
+
+/* Password / Passphrase tabs as a segmented control */
+PasswordGeneratorWidget[modernPage="true"] QTabWidget::pane {
+    background-color: transparent;
+    border: none;
+    border-top: 1px solid @border@;
+    top: 8px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QTabWidget > QStackedWidget,
+PasswordGeneratorWidget[modernPage="true"] QTabWidget > QStackedWidget > QWidget {
+    background-color: transparent;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QTabBar::tab {
+    background-color: transparent;
+    color: @textSecondary@;
+    border: 1px solid transparent;
+    border-radius: $radiusSm$;
+    padding: 5px 16px;
+    margin-right: 4px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QTabBar::tab:hover:!selected {
+    background-color: @surfaceHover@;
+    color: @textPrimary@;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QTabBar::tab:selected {
+    background-color: @surfaceSelected@;
+    color: @textPrimary@;
+    font-weight: 600;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QGroupBox {
+    background-color: transparent;
+    border: none;
+    margin-top: 20px;
+    font-weight: 600;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 2px;
+    padding: 0px;
+    color: @textSecondary@;
+}
+
+/* Character classes: toggle chips */
+PasswordGeneratorWidget[modernPage="true"] QGroupBox QPushButton[checkable="true"] {
+    background-color: @content@;
+    color: @textSecondary@;
+    border: 1px solid @borderStrong@;
+    border-radius: $radiusPill$;
+    padding: 6px 14px;
+    min-width: 40px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QGroupBox QPushButton[checkable="true"]:hover {
+    border-color: @accent@;
+    color: @textPrimary@;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QGroupBox QPushButton[checkable="true"]:checked {
+    background-color: @surfaceSelected@;
+    color: @textPrimary@;
+    border-color: @accent@;
+    font-weight: 600;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QGroupBox QPushButton[checkable="true"]:focus {
+    border: 2px solid @focusRing@;
+}
+
+/* Length / word count sliders */
+PasswordGeneratorWidget[modernPage="true"] QSlider::groove:horizontal {
+    height: 4px;
+    background-color: @border@;
+    border-radius: 2px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QSlider::sub-page:horizontal {
+    background-color: @accent@;
+    border-radius: 2px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QSlider::handle:horizontal {
+    background-color: @content@;
+    border: 2px solid @accent@;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0px;
+    border-radius: 9px;
+}
+
+PasswordGeneratorWidget[modernPage="true"] QSlider::handle:horizontal:hover {
+    background-color: @surfaceSelected@;
 }

@@ -17,6 +17,7 @@
 
 #include "EntryListPanel.h"
 
+#include <QAction>
 #include <QActionGroup>
 #include <QHeaderView>
 #include <QLabel>
@@ -31,6 +32,7 @@
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/components/EntryListDelegate.h"
 #include "gui/DatabaseWidget.h"
+#include "gui/MainWindow.h"
 #include "gui/entry/EntryModel.h"
 #include "gui/entry/EntryView.h"
 
@@ -216,13 +218,34 @@ namespace ModernUI
             return;
         }
 
-        if (m_dbWidget->isSearchActive()) {
+        // "New Entry" goes through the existing MainWindow action, so its enabled state (read-only
+        // database, recycle bin) and the Modern editor redirection apply unchanged.
+        auto newEntry = [this] {
+            auto mainWindow = getMainWindow();
+            auto action = mainWindow ? mainWindow->findChild<QAction*>(QStringLiteral("actionEntryNew")) : nullptr;
+            if (action) {
+                m_emptyState->setAction(tr("New Entry"), [action] { action->trigger(); }, action->isEnabled());
+            }
+        };
+
+        const bool allEntries = m_dbWidget->isSearchActive() && m_dbWidget->getCurrentSearch() == QLatin1String("*");
+        if (allEntries) {
+            m_emptyState->setContent(
+                QStringLiteral("entry-new"), tr("No entries yet"), tr("Entries you create will appear here."));
+            newEntry();
+        } else if (m_dbWidget->isSearchActive()) {
             m_emptyState->setContent(
                 QStringLiteral("system-search"), tr("No results"), tr("Try a different search term."));
+            m_emptyState->setAction(tr("Clear search"), [this] {
+                if (m_dbWidget) {
+                    m_dbWidget->endSearch();
+                }
+            });
         } else {
             m_emptyState->setContent(QStringLiteral("entry-new"),
                                      tr("No entries in this group"),
                                      tr("Create an entry or select another group."));
+            newEntry();
         }
         m_stack->setCurrentWidget(m_emptyState);
     }

@@ -6,10 +6,13 @@ list(APPEND gui_SOURCES
         gui-modernui/InterfaceModeComboBox.cpp
         gui-modernui/theme/Appearance.cpp
         gui-modernui/theme/Theme.cpp
+        gui-modernui/components/CategoryListDelegate.cpp
         gui-modernui/components/Components.cpp
+        gui-modernui/components/CopyToast.cpp
         gui-modernui/components/EntryListDelegate.cpp
         gui-modernui/components/FieldRow.cpp
         gui-modernui/components/SidebarItemDelegate.cpp
+        gui-modernui/components/TotpRing.cpp
         gui-modernui/views/AppearanceDialog.cpp
         gui-modernui/views/DatabaseView.cpp
         gui-modernui/views/EntryDetailsPanel.cpp

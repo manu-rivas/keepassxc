@@ -29,13 +29,16 @@
 #include "core/Entry.h"
 #include "core/Global.h"
 #include "core/Group.h"
+#include "gui-modernui/components/CategoryListDelegate.h"
 #include "gui-modernui/components/Components.h"
+#include "gui-modernui/components/CopyToast.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
 #include "gui-modernui/views/EntryDetailsPanel.h"
 #include "gui-modernui/views/EntryEditorPanel.h"
 #include "gui-modernui/views/EntryListPanel.h"
 #include "gui-modernui/views/Sidebar.h"
+#include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MessageBox.h"
 #include "gui/entry/EditEntryWidget.h"
@@ -92,6 +95,7 @@ namespace ModernUI
         , m_entryList(new EntryListPanel(dbWidget, entryView, m_splitter))
         , m_details(new EntryDetailsPanel(dbWidget, nullptr))
         , m_detailsStack(new QStackedWidget(m_splitter))
+        , m_copyToast(new CopyToast(this))
         , m_dbWidget(dbWidget)
         , m_entryView(entryView)
     {
@@ -135,6 +139,9 @@ namespace ModernUI
         };
         connect(dbWidget, &DatabaseWidget::databaseLockRequested, this, endEditing);
         connect(dbWidget, &DatabaseWidget::databaseReplaced, this, endEditing);
+
+        // Copy feedback: mirrors the existing clipboard clear countdown (status text only, never the value)
+        connect(clipboard(), &Clipboard::updateCountdown, m_copyToast, &CopyToast::showCountdown);
 
         // Appearance panel changes (accent, density, corners, custom theme) apply live
         connect(Appearance::notifier(), &AppearanceNotifier::changed, this, &DatabaseView::applyTheme);
@@ -303,6 +310,8 @@ namespace ModernUI
                 palette.setColor(QPalette::HighlightedText, colors.textPrimary);
                 palette.setColor(QPalette::Text, colors.textPrimary);
                 list->setPalette(palette);
+                // Compact Modern rows instead of large stacked icons (presentation only)
+                CategoryListDelegate::install(list, theme);
             }
         }
         // User panel colors (Appearance panel): each customized area gets the sheet of its derived theme,
@@ -316,6 +325,7 @@ namespace ModernUI
         m_sidebar->applyTheme(Theme::forPanel(ColorRole::Sidebar));
         m_entryList->applyTheme(Theme::forPanel(ColorRole::List));
         m_details->applyTheme(Theme::forPanel(ColorRole::Details));
+        m_copyToast->applyTheme(theme);
         m_applyingTheme = false;
     }
 } // namespace ModernUI

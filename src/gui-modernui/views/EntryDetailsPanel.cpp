@@ -36,6 +36,7 @@
 #include "core/Totp.h"
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/components/FieldRow.h"
+#include "gui-modernui/components/TotpRing.h"
 #include "gui-modernui/theme/Theme.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/Icons.h"
@@ -395,7 +396,17 @@ namespace ModernUI
                 return valid ? formatTotp(code) : tr("Invalid TOTP settings");
             });
             row->setSecret(true, !config()->get(Config::Security_HideTotpPreviewPanel).toBool());
+            // Countdown ring and seconds: derived from the clock and the period only, so they stay
+            // visible while the code is hidden.
+            m_totpRing = new TotpRing();
+            const auto& colors = theme.colors();
+            m_totpRing->setColors(colors.border, colors.accent, colors.warning);
+            if (const auto settings = entry->totpSettings()) {
+                m_totpRing->setPeriod(settings->step);
+            }
+            row->addTrailingWidget(m_totpRing);
             m_totpRemaining = createLabel({}, QStringLiteral("tertiary"), TextStyle::Caption);
+            m_totpRemaining->setMinimumWidth(m_totpRemaining->fontMetrics().horizontalAdvance(QStringLiteral("88 s")));
             row->addTrailingWidget(m_totpRemaining);
             row->addAction(QStringLiteral("totp-copy"), tr("Copy one-time password"), [this] {
                 if (isCurrent()) {
@@ -568,7 +579,10 @@ namespace ModernUI
         const auto step = settings ? qMax<uint>(1, settings->step) : 30;
         const auto remaining = step - (Clock::currentSecondsSinceEpoch() % step);
         if (m_totpRemaining) {
-            m_totpRemaining->setText(m_totpRow->isRevealed() ? tr("%1 s").arg(remaining) : QString());
+            m_totpRemaining->setText(tr("%1 s").arg(remaining));
+        }
+        if (m_totpRing) {
+            m_totpRing->setAccessibleDescription(tr("%n second(s)", nullptr, static_cast<int>(remaining)));
         }
         if (m_totpRow->isRevealed()) {
             m_totpRow->refresh();

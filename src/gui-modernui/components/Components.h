@@ -21,6 +21,8 @@
 #include <QPixmap>
 #include <QWidget>
 
+#include <functional>
+
 #include "gui-modernui/theme/Theme.h"
 
 class QFrame;
@@ -77,6 +79,17 @@ namespace ModernUI
 
     QFrame* createDivider(QWidget* parent = nullptr);
 
+    /**
+     * Modern look for an upstream PasswordGeneratorWidget (style sheet and layout margins only; options and
+     * generation are unchanged). `card` frames it as a card, for the main window page.
+     */
+    void stylePasswordGenerator(QWidget* generator, const Theme& theme, bool card);
+
+    /**
+     * Styles the generator popup that `passwordWidget` (an upstream PasswordWidget) opens, when it opens.
+     */
+    void styleGeneratorPopups(QWidget* passwordWidget);
+
     // Re-tint icons of every Modern button below `root` after an appearance change.
     void refreshIcons(QWidget* root, const Theme& theme);
 
@@ -91,13 +104,19 @@ namespace ModernUI
         explicit EmptyState(QWidget* parent = nullptr);
 
         void setContent(const QString& iconName, const QString& title, const QString& message);
+        // Optional call to action below the message; an empty text hides it.
+        void setAction(const QString& text, std::function<void()> callback, bool enabled = true);
+        QPushButton* actionButton() const;
         void applyTheme(const Theme& theme);
 
     private:
         QLabel* m_icon;
         QLabel* m_title;
         QLabel* m_message;
+        QPushButton* m_action;
+        std::function<void()> m_callback;
         QString m_iconName;
+        Theme m_theme;
     };
 } // namespace ModernUI
 

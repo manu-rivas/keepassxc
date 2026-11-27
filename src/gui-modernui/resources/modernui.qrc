@@ -2,6 +2,7 @@
 <qresource prefix="/modernui">
     <file alias="modern.qss">modern.qss</file>
     <file>icons/activity.svg</file>
+    <file>icons/check.svg</file>
     <file>icons/clock.svg</file>
     <file>icons/copy.svg</file>
     <file>icons/dice.svg</file>
@@ -12,6 +13,7 @@
     <file>icons/folder-plus.svg</file>
     <file>icons/folder.svg</file>
     <file>icons/gear.svg</file>
+    <file>icons/image.svg</file>
     <file>icons/key.svg</file>
     <file>icons/layers.svg</file>
     <file>icons/lock.svg</file>

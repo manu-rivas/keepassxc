@@ -20,6 +20,7 @@
 #include <QAction>
 #include <QEvent>
 #include <QHash>
+#include <QLayout>
 #include <QMainWindow>
 #include <QPointer>
 #include <QStatusBar>
@@ -45,6 +46,7 @@ namespace ModernUI::MainWindowChrome
                                              QStringLiteral("actionEntryNew")};
         constexpr int SearchMinWidth = 220;
         constexpr int SearchMaxWidth = 560;
+        constexpr int GeneratorMaxWidth = 820;
 
         // Modern line icon for each kept toolbar action (KeePassXC icon name, resolved by themedIcon)
         const QHash<QString, QString> ActionIcons = {
@@ -126,6 +128,15 @@ namespace ModernUI::MainWindowChrome
                         central->setPalette(palette);
                     }
                     central->setAutoFillBackground(true);
+                }
+
+                // Password generator page: a centered Modern card
+                if (auto generator = mainWindow->findChild<QWidget*>(QStringLiteral("passwordGeneratorWidget"))) {
+                    stylePasswordGenerator(generator, Theme::current(), true);
+                    generator->setMaximumWidth(GeneratorMaxWidth);
+                    if (auto page = generator->parentWidget(); page && page->layout()) {
+                        page->layout()->setAlignment(generator, Qt::AlignHCenter);
+                    }
                 }
 
                 // Status bar: same surface as the top bar instead of the default grey strip

@@ -36,6 +36,7 @@
 #include "gui/Icons.h"
 #include "gui/KMessageWidget.h"
 #include "gui/MainWindow.h"
+#include "gui/PasswordGeneratorWidget.h"
 
 namespace ModernUI
 {
@@ -389,6 +390,62 @@ namespace ModernUI
         return line;
     }
 
+    void stylePasswordGenerator(QWidget* generator, const Theme& theme, bool card)
+    {
+        if (!generator) {
+            return;
+        }
+        // Properties first, so the selectors match when the sheet polishes the widget
+        generator->setProperty("modernPage", true);
+        generator->setProperty("modernCard", card);
+        generator->setAttribute(Qt::WA_StyledBackground);
+        if (card && generator->layout()) {
+            generator->layout()->setContentsMargins(
+                Metrics::SpaceXl, Metrics::SpaceXl, Metrics::SpaceXl, Metrics::SpaceLg);
+        }
+        const auto sheet = theme.styleSheet();
+        if (generator->styleSheet() != sheet) {
+            generator->setStyleSheet(sheet);
+        }
+    }
+
+    namespace
+    {
+        class GeneratorPopupStyler : public QObject
+        {
+        public:
+            explicit GeneratorPopupStyler(QWidget* passwordWidget)
+                : QObject(passwordWidget)
+            {
+                setObjectName(QStringLiteral("modernGeneratorPopupStyler"));
+                passwordWidget->installEventFilter(this);
+            }
+
+        protected:
+            bool eventFilter(QObject* watched, QEvent* event) override
+            {
+                if (event->type() == QEvent::ChildPolished) {
+                    auto child = static_cast<QChildEvent*>(event)->child();
+                    if (auto generator = qobject_cast<PasswordGeneratorWidget*>(child)) {
+                        if (!generator->property("modernPage").toBool()) {
+                            stylePasswordGenerator(generator, Theme::current(), false);
+                        }
+                    }
+                }
+                return QObject::eventFilter(watched, event);
+            }
+        };
+    } // namespace
+
+    void styleGeneratorPopups(QWidget* passwordWidget)
+    {
+        if (passwordWidget
+            && !passwordWidget->findChild<QObject*>(QStringLiteral("modernGeneratorPopupStyler"),
+                                                    Qt::FindDirectChildrenOnly)) {
+            new GeneratorPopupStyler(passwordWidget);
+        }
+    }
+
     void refreshIcons(QWidget* root, const Theme& theme)
     {
         const auto buttons = root->findChildren<QAbstractButton*>();
@@ -405,6 +462,8 @@ namespace ModernUI
         , m_icon(new QLabel(this))
         , m_title(createLabel({}, QStringLiteral("title"), TextStyle::Title, this))
         , m_message(createLabel({}, QStringLiteral("secondary"), TextStyle::Body, this))
+        , m_action(createButton({}, QStringLiteral("secondary"), this))
+        , m_theme(Theme::current())
     {
         auto layout = new QVBoxLayout(this);
         layout->setContentsMargins(Metrics::SpaceXl, Metrics::SpaceXl, Metrics::SpaceXl, Metrics::SpaceXl);
@@ -412,9 +471,20 @@ namespace ModernUI
         layout->addStretch(1);
         layout->addWidget(m_icon, 0, Qt::AlignHCenter);
         layout->addSpacing(Metrics::SpaceXs);
-        layout->addWidget(m_title, 0, Qt::AlignHCenter);
-        layout->addWidget(m_message, 0, Qt::AlignHCenter);
+        // Full-width labels with centered text: an AlignHCenter item would get the word-wrapped
+        // label's narrow size hint and cut the message.
+        layout->addWidget(m_title);
+        layout->addWidget(m_message);
+        layout->addSpacing(Metrics::SpaceSm);
+        layout->addWidget(m_action, 0, Qt::AlignHCenter);
         layout->addStretch(2);
+
+        m_action->hide();
+        connect(m_action, &QPushButton::clicked, this, [this] {
+            if (m_callback) {
+                m_callback();
+            }
+        });
 
         m_title->setAlignment(Qt::AlignHCenter);
         m_message->setAlignment(Qt::AlignHCenter);
@@ -428,14 +498,47 @@ namespace ModernUI
         m_title->setText(title);
         m_message->setText(message);
         m_message->setVisible(!message.isEmpty());
-        applyTheme(Theme::current());
+        setAction({}, {});
+        applyTheme(m_theme);
+    }
+
+    void EmptyState::setAction(const QString& text, std::function<void()> callback, bool enabled)
+    {
+        m_callback = std::move(callback);
+        m_action->setText(text);
+        m_action->setEnabled(enabled);
+        m_action->setVisible(!text.isEmpty());
+    }
+
+    QPushButton* EmptyState::actionButton() const
+    {
+        return m_action;
     }
 
     void EmptyState::applyTheme(const Theme& theme)
     {
-        if (!m_iconName.isEmpty()) {
-            m_icon->setPixmap(themedIcon(m_iconName, theme.colors().textTertiary)
-                                  .pixmap(Metrics::IconXl, Metrics::IconXl, QIcon::Normal));
+        m_theme = theme;
+        if (m_iconName.isEmpty()) {
+            return;
         }
+        // The icon sits in a soft accent-tinted disc, which reads as an intentional illustration
+        // rather than a missing image.
+        constexpr int Disc = 76;
+        constexpr int Glyph = 32;
+        const qreal dpr = qMax<qreal>(2.0, devicePixelRatioF());
+        QPixmap pixmap(QSize(Disc, Disc) * dpr);
+        pixmap.setDevicePixelRatio(dpr);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QColor disc = theme.colors().accent;
+        disc.setAlphaF(theme.isDark() ? 0.18 : 0.10);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(disc);
+        painter.drawEllipse(QRectF(0, 0, Disc, Disc));
+        const auto glyph = themedIcon(m_iconName, theme.colors().accent).pixmap(QSize(Glyph, Glyph), dpr);
+        painter.drawPixmap(QRect((Disc - Glyph) / 2, (Disc - Glyph) / 2, Glyph, Glyph), glyph);
+        painter.end();
+        m_icon->setPixmap(pixmap);
     }
 } // namespace ModernUI

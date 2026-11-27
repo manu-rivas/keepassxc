@@ -32,6 +32,7 @@ class QVBoxLayout;
 namespace ModernUI
 {
     class EmptyState;
+    class TotpRing;
     class FieldRow;
     class Theme;
 
@@ -77,6 +78,7 @@ namespace ModernUI
         QPointer<QWidget> m_content;
         QPointer<FieldRow> m_totpRow;
         QPointer<QLabel> m_totpRemaining;
+        QPointer<TotpRing> m_totpRing;
         QTimer m_totpTimer;
         bool m_rebuildPending = false;
     };

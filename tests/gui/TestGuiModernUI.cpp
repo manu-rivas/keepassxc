@@ -21,6 +21,7 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
 #include <QMouseEvent>
@@ -40,19 +41,26 @@
 #include "core/EntryAttachments.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
+#include "core/Totp.h"
 #include "crypto/Crypto.h"
 #include "gui-modernui/InterfaceMode.h"
+#include "gui-modernui/components/CategoryListDelegate.h"
+#include "gui-modernui/components/CopyToast.h"
 #include "gui-modernui/components/EntryListDelegate.h"
 #include "gui-modernui/components/FieldRow.h"
+#include "gui-modernui/components/TotpRing.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
 #include "gui-modernui/views/AppearanceDialog.h"
 #include "gui-modernui/views/EntryEditorPanel.h"
 #include "gui/Application.h"
+#include "gui/Clipboard.h"
 #include "gui/DatabaseTabWidget.h"
 #include "gui/DatabaseWidget.h"
+#include "gui/EditWidgetIcons.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageWidget.h"
+#include "gui/PasswordGeneratorWidget.h"
 #include "gui/PasswordWidget.h"
 #include "gui/SearchWidget.h"
 #include "gui/entry/EditEntryWidget.h"
@@ -105,6 +113,11 @@ private slots:
     void testPanelColors();
     void testPaletteAndCustomAccent();
     void testSwitchesBetweenLightAndDark();
+    void testModernEditorTabs();
+    void testPasswordGeneratorStyled();
+    void testCopyToast();
+    void testTotpRing();
+    void testEmptyStateActions();
     void testScreenshots();
 
 private:
@@ -609,6 +622,18 @@ void TestGuiModernUI::testMoreOptionsOpensClassicEditor()
     QVERIFY(classic->property("modernPage").toBool());
     QVERIFY(classic->styleSheet().contains(QStringLiteral("modernPage")));
 
+    // Page tabs use the Modern rows, also after CategoryListWidget swaps its delegate on resize
+    auto tabs = classic->findChild<QListWidget*>("categoryList");
+    QVERIFY(tabs);
+    QVERIFY(qobject_cast<ModernUI::CategoryListDelegate*>(tabs->itemDelegate()));
+    m_mainWindow->resize(1100, 760);
+    QApplication::processEvents();
+    tabs->viewport()->grab(); // paints, which re-installs the Modern delegate
+    QVERIFY(qobject_cast<ModernUI::CategoryListDelegate*>(tabs->itemDelegate()));
+    QCOMPARE(tabs->visualRect(tabs->model()->index(0, 0)).height(), ModernUI::CategoryListDelegate::RowHeight);
+    m_mainWindow->resize(1280, 800);
+    QApplication::processEvents();
+
     for (const auto& name : {"editGroupWidget", "reportsDialog", "databaseSettingsDialog", "editEntryHistoryWidget"}) {
         auto page = m_dbWidget->findChild<QWidget*>(name);
         QVERIFY2(page && page->property("modernPage").toBool(), name);
@@ -1087,6 +1112,267 @@ void TestGuiModernUI::testSwitchesBetweenLightAndDark()
     }
 }
 
+void TestGuiModernUI::testModernEditorTabs()
+{
+    // ---- Custom fields: edit, add, protect; validation; TOTP attributes preserved
+    selectEntry(QStringLiteral("Git Hosting"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry && entry->hasTotp());
+    const auto otp = entry->attributes()->value(Totp::ATTRIBUTE_OTP);
+    const int historyBefore = entry->historyItems().size();
+    m_dbWidget->switchToEntryEdit();
+    QApplication::processEvents();
+    auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor");
+    QVERIFY(editor);
+    QVERIFY(editor->currentPage() == ModernUI::EntryEditorPanel::Page::General);
+
+    auto fieldsTab = editor->findChild<QPushButton*>("modernEditorTab_1");
+    QVERIFY(fieldsTab);
+    QVERIFY(fieldsTab->text().endsWith(QStringLiteral("2"))); // Recovery code, Team (not the TOTP keys)
+    fieldsTab->click();
+    QVERIFY(editor->currentPage() == ModernUI::EntryEditorPanel::Page::Fields);
+
+    auto names = editor->findChildren<QLineEdit*>("modernCustomFieldName");
+    auto values = editor->findChildren<QLineEdit*>("modernCustomFieldValue");
+    QCOMPARE(names.size(), 2);
+    for (int i = 0; i < names.size(); ++i) {
+        QVERIFY(names.at(i)->text() != Totp::ATTRIBUTE_OTP);
+        // Protected values are masked until revealed
+        const bool isProtected = entry->attributes()->isProtected(names.at(i)->text());
+        QCOMPARE(values.at(i)->echoMode() == QLineEdit::Password, isProtected);
+        QVERIFY(values.at(i)->toolTip().isEmpty());
+    }
+
+    // A duplicate name is rejected and nothing is written
+    editor->addField(QStringLiteral("Team"), QStringLiteral("Other"));
+    QVERIFY(!editor->save());
+    QVERIFY(editor->isVisible());
+    QCOMPARE(entry->attributes()->value(QStringLiteral("Team")), QStringLiteral("Platform"));
+    auto rows = editor->findChildren<QLineEdit*>("modernCustomFieldName");
+    rows.last()->setText(QStringLiteral("Account PIN"));
+    // Protect the new field
+    auto protectButtons = editor->findChildren<QToolButton*>();
+    QToolButton* lastProtect = nullptr;
+    for (auto button : protectButtons) {
+        if (button->accessibleName() == QStringLiteral("Protect value")) {
+            lastProtect = button;
+        }
+    }
+    QVERIFY(lastProtect);
+    lastProtect->setChecked(true);
+    QVERIFY(editor->save());
+    QApplication::processEvents();
+
+    QCOMPARE(entry->attributes()->value(QStringLiteral("Account PIN")), QStringLiteral("Other"));
+    QVERIFY(entry->attributes()->isProtected(QStringLiteral("Account PIN")));
+    QCOMPARE(entry->attributes()->value(QStringLiteral("Team")), QStringLiteral("Platform"));
+    QCOMPARE(entry->attributes()->value(Totp::ATTRIBUTE_OTP), otp); // preserved
+    QVERIFY(entry->hasTotp());
+    QCOMPARE(entry->historyItems().size(), historyBefore + 1);
+
+    // ---- Removing a field
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the previous editor
+    m_dbWidget->switchToEntryEdit();
+    QApplication::processEvents();
+    editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor");
+    QVERIFY(editor);
+    editor->showPage(ModernUI::EntryEditorPanel::Page::Fields);
+    for (auto row : editor->findChildren<QWidget*>("modernCustomField")) {
+        if (row->findChild<QLineEdit*>("modernCustomFieldName")->text() == QStringLiteral("Account PIN")) {
+            for (auto button : row->findChildren<QToolButton*>()) {
+                if (button->accessibleName() == QStringLiteral("Remove field")) {
+                    button->click();
+                }
+            }
+        }
+    }
+    QApplication::processEvents();
+    QVERIFY(editor->isModified());
+    QVERIFY(editor->save());
+    QVERIFY(!entry->attributes()->hasKey(QStringLiteral("Account PIN")));
+
+    // ---- Attachments and icon pages reuse the standard editor's widgets
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the previous editor
+    m_dbWidget->switchToEntryEdit();
+    QApplication::processEvents();
+    editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor");
+    QVERIFY(editor);
+    editor->showPage(ModernUI::EntryEditorPanel::Page::Attachments);
+    auto attachments = editor->findChild<EntryAttachmentsWidget*>();
+    QVERIFY(attachments);
+    QTRY_VERIFY(attachments->isVisible());
+    QVERIFY(!attachments->isReadOnly());
+    editor->showPage(ModernUI::EntryEditorPanel::Page::Icon);
+    QTRY_VERIFY(editor->findChild<EditWidgetIcons*>()->isVisible());
+    QVERIFY(!editor->isModified());
+    editor->cancel();
+    QApplication::processEvents();
+}
+
+void TestGuiModernUI::testPasswordGeneratorStyled()
+{
+    // Main window page: Modern card, options untouched
+    auto page = m_mainWindow->findChild<PasswordGeneratorWidget*>("passwordGeneratorWidget");
+    QVERIFY(page);
+    QVERIFY(page->property("modernPage").toBool());
+    QVERIFY(page->property("modernCard").toBool());
+    QVERIFY(page->styleSheet().contains(QStringLiteral("PasswordGeneratorWidget")));
+
+    // Popup from the Modern editor's password field
+    selectEntry(QStringLiteral("Forum"));
+    m_dbWidget->switchToEntryEdit();
+    QApplication::processEvents();
+    auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor");
+    QVERIFY(editor);
+    auto passwordWidget = editor->findChild<PasswordWidget*>("modernPasswordEdit");
+    QVERIFY(passwordWidget);
+    QVERIFY(QMetaObject::invokeMethod(passwordWidget, "popupPasswordGenerator"));
+    QApplication::processEvents();
+    auto popup = passwordWidget->findChild<PasswordGeneratorWidget*>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("modernPage").toBool());
+    QVERIFY(!popup->property("modernCard").toBool());
+    popup->close();
+    QApplication::processEvents();
+    editor->cancel();
+    QApplication::processEvents();
+}
+
+void TestGuiModernUI::testCopyToast()
+{
+    // Drives the toast through Clipboard's own countdown signal, so the real clipboard is never touched.
+    auto toast = m_dbWidget->findChild<ModernUI::CopyToast*>("modernCopyToast");
+    QVERIFY(toast);
+    QVERIFY(!toast->isVisible());
+
+    // A clear signal with no toast showing is ignored
+    emit clipboard() -> updateCountdown(-1, QString());
+    QVERIFY(!toast->isVisible());
+
+    selectEntry(QStringLiteral("Git Hosting"));
+    const QString status = QStringLiteral("Clearing the clipboard in 10 second(s)…");
+    emit clipboard() -> updateCountdown(100, status);
+    QApplication::processEvents();
+    QVERIFY(toast->isVisible());
+    QVERIFY(toast->isShowing());
+    QCOMPARE(toast->title(), QStringLiteral("Copied to clipboard"));
+    QCOMPARE(toast->message(), status);
+    QCOMPARE(toast->progress(), 1.0);
+    QVERIFY(toast->clearButton()->isVisible());
+
+    // Centered at the bottom of the Modern view
+    auto view = toast->parentWidget();
+    QTRY_VERIFY(qAbs(toast->geometry().center().x() - view->width() / 2) <= 1);
+    QTRY_VERIFY(toast->geometry().bottom() < view->height() && toast->geometry().bottom() > view->height() - 60);
+
+    // The countdown drains smoothly towards the reported value
+    emit clipboard() -> updateCountdown(50, QStringLiteral("Clearing the clipboard in 5 second(s)…"));
+    QTRY_COMPARE(toast->progress(), 0.5);
+
+    // No secret ever reaches the toast: only Clipboard's status text is shown
+    auto entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry);
+    for (auto label : toast->findChildren<QLabel*>()) {
+        QVERIFY(!label->text().contains(entry->password()));
+        QVERIFY(!label->text().contains(entry->username()));
+    }
+
+    // "Clear now" uses the existing slot; with nothing copied by this test it only ends the countdown
+    QSignalSpy cleared(clipboard(), &Clipboard::updateCountdown);
+    toast->clearButton()->click();
+    QCOMPARE(cleared.count(), 1);
+    QCOMPARE(cleared.first().at(0).toInt(), -1);
+    QCOMPARE(toast->title(), QStringLiteral("Clipboard cleared"));
+    QVERIFY(!toast->clearButton()->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(!toast->isVisible(), 4000);
+}
+
+void TestGuiModernUI::testTotpRing()
+{
+    // Hide the code (upstream preference) to check that the countdown alone stays visible
+    config()->set(Config::Security_HideTotpPreviewPanel, true);
+    selectEntry(QStringLiteral("Git Hosting"));
+    QApplication::processEvents();
+    auto details = m_dbWidget->findChild<QWidget*>("modernDetailsPanel");
+    QVERIFY(details);
+    auto ring = details->findChild<ModernUI::TotpRing*>("modernTotpRing");
+    QVERIFY(ring);
+    QVERIFY(ring->isVisible());
+
+    // The code stays hidden, but the countdown (not secret) is shown
+    auto totpRow = ring->parentWidget();
+    while (totpRow && !qobject_cast<ModernUI::FieldRow*>(totpRow)) {
+        totpRow = totpRow->parentWidget();
+    }
+    QVERIFY(totpRow);
+    QVERIFY(!static_cast<ModernUI::FieldRow*>(totpRow)->isRevealed());
+
+    const int seconds = ring->remainingSeconds();
+    QVERIFY(seconds >= 1 && seconds <= 30);
+    QVERIFY(ring->remainingFraction() > 0.0 && ring->remainingFraction() <= 1.0);
+    QCOMPARE(ring->isWarning(), seconds <= ModernUI::TotpRing::WarningSeconds);
+
+    bool secondsShown = false;
+    for (auto label : totpRow->findChildren<QLabel*>()) {
+        if (label->text().endsWith(QStringLiteral(" s")) && label->isVisible()) {
+            secondsShown = true;
+        }
+    }
+    QVERIFY(secondsShown);
+    QVERIFY(!ring->accessibleName().isEmpty());
+
+    // Entries without TOTP have no ring
+    selectEntry(QStringLiteral("Forum"));
+    QVERIFY(!details->findChild<ModernUI::TotpRing*>("modernTotpRing"));
+}
+
+void TestGuiModernUI::testEmptyStateActions()
+{
+    auto list = modernList();
+    QVERIFY(list);
+    auto panel = m_dbWidget->findChild<QWidget*>("modernEntryListPanel");
+    QVERIFY(panel);
+
+    // No search results: "Clear search" ends the search
+    m_dbWidget->search(QStringLiteral("no-such-entry-zzzz"));
+    QApplication::processEvents();
+    QPushButton* action = nullptr;
+    for (auto button : panel->findChildren<QPushButton*>()) {
+        if (button->text() == QStringLiteral("Clear search")) {
+            action = button;
+        }
+    }
+    QVERIFY(action);
+    QTRY_VERIFY(action->isVisible());
+    action->click();
+    QApplication::processEvents();
+    QVERIFY(!m_dbWidget->isSearchActive());
+
+    // Empty group: "New Entry" goes through the existing action and opens the Modern editor
+    auto group = new Group();
+    group->setUuid(QUuid::createUuid());
+    group->setName(QStringLiteral("Empty"));
+    group->setParent(m_dbWidget->database()->rootGroup());
+    m_dbWidget->groupView()->setCurrentGroup(group);
+    QApplication::processEvents();
+    QTRY_VERIFY(!list->isVisible());
+    action = nullptr;
+    for (auto button : panel->findChildren<QPushButton*>()) {
+        if (button->text() == QStringLiteral("New Entry") && button->isVisible()) {
+            action = button;
+        }
+    }
+    QVERIFY(action);
+    QVERIFY(action->isEnabled());
+    action->click();
+    QApplication::processEvents();
+    auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor");
+    QTRY_VERIFY(editor && editor->isVisible());
+    QVERIFY(editor->isCreating());
+    editor->cancel();
+    QApplication::processEvents();
+}
+
 void TestGuiModernUI::testScreenshots()
 {
     const auto dir = qEnvironmentVariable("KPXC_MODERNUI_SCREENSHOT_DIR");
@@ -1107,14 +1393,89 @@ void TestGuiModernUI::testScreenshots()
         QTest::qWait(150);
         QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("modern-%1.png").arg(theme))));
 
+        // Copy notice (driven by Clipboard's countdown signal; the real clipboard is not touched)
+        emit clipboard() -> updateCountdown(70, QStringLiteral("Clearing the clipboard in 7 seconds…"));
+        QTest::qWait(400);
+        QVERIFY(
+            m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("modern-toast-%1.png").arg(theme))));
+        if (auto toast = m_dbWidget->findChild<ModernUI::CopyToast*>("modernCopyToast")) {
+            toast->hide();
+        }
+
+        // Empty state with its call to action
+        m_dbWidget->search(QStringLiteral("no-such-entry-zzzz"));
+        QTest::qWait(150);
+        QVERIFY(
+            m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("modern-empty-%1.png").arg(theme))));
+        m_dbWidget->endSearch();
+        selectEntry(QStringLiteral("Git Hosting"));
+        QTest::qWait(100);
+
         m_dbWidget->switchToEntryEdit();
         QApplication::processEvents();
         QTest::qWait(150);
         QVERIFY(
             m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("modern-editor-%1.png").arg(theme))));
+        // Generator popup opened from the Modern editor's password field
         if (auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor")) {
-            editor->cancel();
+            auto passwordWidget = editor->findChild<PasswordWidget*>("modernPasswordEdit");
+            QVERIFY(passwordWidget);
+            QVERIFY(QMetaObject::invokeMethod(passwordWidget, "popupPasswordGenerator"));
+            QApplication::processEvents();
+            auto popup = passwordWidget->findChild<PasswordGeneratorWidget*>();
+            QVERIFY(popup);
+            QTRY_VERIFY(popup->property("modernPage").toBool());
+            QTest::qWait(150);
+            QVERIFY(popup->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("modern-generator-popup-%1.png").arg(theme))));
+            popup->close();
+            QApplication::processEvents();
         }
+
+        // Editor tabs: custom fields and icon
+        if (auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor")) {
+            editor->showPage(ModernUI::EntryEditorPanel::Page::Fields);
+            QTest::qWait(100);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("modern-editor-fields-%1.png").arg(theme))));
+            editor->showPage(ModernUI::EntryEditorPanel::Page::Icon);
+            QTest::qWait(100);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("modern-editor-icon-%1.png").arg(theme))));
+            editor->showPage(ModernUI::EntryEditorPanel::Page::General);
+        }
+
+        // Full upstream editor ("More options…"), restyled
+        if (auto editor = m_dbWidget->findChild<ModernUI::EntryEditorPanel*>("modernEntryEditor")) {
+            emit editor->moreOptionsRequested(m_dbWidget->currentSelectedEntry());
+        }
+        QApplication::processEvents();
+        QTest::qWait(150);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("modern-fulleditor-%1.png").arg(theme))));
+        if (auto classic = m_dbWidget->findChild<EditEntryWidget*>("editEntryWidget")) {
+            if (auto tabs = classic->findChild<QListWidget*>("categoryList")) {
+                tabs->setCurrentRow(1); // Advanced
+                QTest::qWait(150);
+                QVERIFY(m_mainWindow->grab().save(
+                    QDir(dir).absoluteFilePath(QStringLiteral("modern-fulleditor-advanced-%1.png").arg(theme))));
+                tabs->setCurrentRow(0);
+            }
+        }
+        if (auto classic = m_dbWidget->findChild<EditEntryWidget*>("editEntryWidget")) {
+            classic->clear();
+        }
+        QVERIFY(QMetaObject::invokeMethod(m_dbWidget.data(), "switchToMainView", Q_ARG(bool, false)));
+        QApplication::processEvents();
+
+        // Password generator page
+        auto generatorAction = m_mainWindow->findChild<QAction*>("actionPasswordGenerator");
+        QVERIFY(generatorAction);
+        generatorAction->trigger();
+        QTest::qWait(200);
+        QVERIFY(m_mainWindow->grab().save(
+            QDir(dir).absoluteFilePath(QStringLiteral("modern-generator-%1.png").arg(theme))));
+        generatorAction->trigger();
         QApplication::processEvents();
     }
 }

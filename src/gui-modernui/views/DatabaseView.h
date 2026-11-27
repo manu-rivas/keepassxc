@@ -34,6 +34,7 @@ class TagView;
 
 namespace ModernUI
 {
+    class CopyToast;
     class EntryDetailsPanel;
     class EntryEditorPanel;
     class EntryListPanel;
@@ -86,6 +87,7 @@ namespace ModernUI
         EntryListPanel* m_entryList;
         EntryDetailsPanel* m_details;
         QStackedWidget* m_detailsStack;
+        CopyToast* m_copyToast;
         QPointer<EntryEditorPanel> m_editor;
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<EntryView> m_entryView;
