@@ -179,8 +179,18 @@ Rectangle {
 
     Connections {
         target: view.editor
-        function onPasswordGenerated() { view.updateQuality() }
         function onSshSettingsChanged() { view.loadSsh() }
+    }
+
+    PasswordGenerator {
+        id: generatorPopup
+        parent: Overlay.overlay
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        y: parent ? Math.round((parent.height - height) / 2) : 0
+        generator: kpxc.generator
+        pal: view.pal
+        target: passwordRow.input
+        onUsed: { view.markEdited(); view.updateQuality() }
     }
 
     ListModel { id: fieldModel }
@@ -225,109 +235,6 @@ Rectangle {
             font: parent.mono ? theme.monoFont : theme.bodyFont
             color: view.pal.cardText
             Accessible.name: parent.label
-        }
-    }
-
-    // Numeric input in the style of the other editor inputs (from..to; value is an int)
-    component NumberBox: Rectangle {
-        id: numberBox
-        property string label
-        property int from: 0
-        property int to: 100
-        property int value: 0
-        signal edited()
-        implicitWidth: 120
-        implicitHeight: 34
-        radius: theme.radiusMd
-        color: view.pal.background
-        border.width: 1
-        border.color: numberInput.activeFocus ? view.pal.accent : view.pal.border
-        onValueChanged: if (!numberInput.activeFocus) numberInput.text = String(value)
-        Component.onCompleted: numberInput.text = String(value)
-        PlainInput {
-            id: numberInput
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            pal: view.pal
-            font: theme.monoFont
-            validator: IntValidator { bottom: numberBox.from; top: numberBox.to }
-            Accessible.name: numberBox.label
-            onTextEdited: {
-                const v = parseInt(text)
-                if (!isNaN(v)) {
-                    numberBox.value = Math.max(numberBox.from, Math.min(numberBox.to, v))
-                    view.markEdited()
-                    numberBox.edited()
-                }
-            }
-            onEditingFinished: text = String(numberBox.value)
-        }
-    }
-
-    // Drop-down in the style of the other editor inputs
-    component Dropdown: ComboBox {
-        id: dropdown
-        implicitHeight: 34
-        font: theme.bodyFont
-        background: Rectangle {
-            radius: theme.radiusMd
-            color: dropdown.hovered ? view.pal.surfaceHover : view.pal.background
-            border.width: 1
-            border.color: dropdown.activeFocus ? view.pal.accent : view.pal.border
-        }
-        contentItem: Text {
-            leftPadding: 10
-            rightPadding: 28
-            verticalAlignment: Text.AlignVCenter
-            text: dropdown.displayText.length > 0 ? dropdown.displayText : qsTr("None")
-            font: dropdown.font
-            color: dropdown.displayText.length > 0 ? view.pal.cardText : view.pal.textTertiary
-            elide: Text.ElideMiddle
-        }
-        indicator: ModernIcon {
-            x: dropdown.width - width - 10
-            anchors.verticalCenter: parent.verticalCenter
-            name: "sort"
-            size: 14
-            color: view.pal.textSecondary
-        }
-        delegate: ItemDelegate {
-            id: option
-            required property var modelData
-            required property int index
-            width: ListView.view ? ListView.view.width : dropdown.width
-            height: 30
-            highlighted: dropdown.highlightedIndex === index
-            contentItem: Text {
-                text: option.modelData.length > 0 ? option.modelData : qsTr("None")
-                font: theme.bodyFont
-                color: option.modelData.length > 0 ? view.pal.cardText : view.pal.textTertiary
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideMiddle
-            }
-            background: Rectangle {
-                radius: theme.radiusSm
-                color: option.highlighted ? view.pal.surfaceHover : "transparent"
-            }
-        }
-        popup: Popup {
-            y: dropdown.height + 4
-            width: dropdown.width
-            padding: 4
-            implicitHeight: Math.min(contentItem.implicitHeight + 8, 240)
-            contentItem: ListView {
-                clip: true
-                implicitHeight: contentHeight
-                model: dropdown.popup.visible ? dropdown.delegateModel : null
-                currentIndex: dropdown.highlightedIndex
-            }
-            background: Rectangle {
-                radius: theme.radiusMd
-                color: view.pal.surface
-                border.width: 1
-                border.color: view.pal.border
-            }
         }
     }
 
@@ -584,7 +491,7 @@ Rectangle {
                             iconName: "dice"
                             text: qsTr("Generate password")
                             pal: view.pal
-                            onClicked: view.editor.generatePassword(passwordRow.input)
+                            onClicked: generatorPopup.open()
                         }
                     ]
                     // Strength meter (quality only; computed in C++ from the input)
@@ -1314,9 +1221,9 @@ Rectangle {
                             onActivated: (v) => { value = v; view.totpChanged = true; view.markEdited() }
                         }
                         Text { text: qsTr("Time step (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
-                        NumberBox { id: totpStep; objectName: "modernQuickEditorTotpStep"; from: 1; to: 86400; label: qsTr("Time step"); onEdited: view.totpChanged = true }
+                        NumberBox { id: totpStep; objectName: "modernQuickEditorTotpStep"; pal: view.pal; from: 1; to: 86400; label: qsTr("Time step"); onEdited: { view.totpChanged = true; view.markEdited() } }
                         Text { text: qsTr("Code size (digits)"); font: theme.bodyFont; color: view.pal.cardText }
-                        NumberBox { id: totpDigits; objectName: "modernQuickEditorTotpDigits"; from: 6; to: 10; label: qsTr("Code size"); onEdited: view.totpChanged = true }
+                        NumberBox { id: totpDigits; objectName: "modernQuickEditorTotpDigits"; pal: view.pal; from: 6; to: 10; label: qsTr("Code size"); onEdited: { view.totpChanged = true; view.markEdited() } }
                     }
                 }
             }
@@ -1383,6 +1290,7 @@ Rectangle {
                     visible: sshType.value === "attachment"
                     Dropdown {
                         id: sshAttachment
+                        pal: view.pal
                         objectName: "modernQuickEditorSshAttachment"
                         Layout.fillWidth: true
                         model: [""].concat(view.editor.attachments.map(a => a.name).filter(n => n !== "KeeAgent.settings"))
@@ -1580,7 +1488,7 @@ Rectangle {
                 RowLayout {
                     visible: sshUseLifetime.checked
                     Text { text: qsTr("Lifetime (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
-                    NumberBox { id: sshLifetime; objectName: "modernQuickEditorSshLifetime"; from: 0; to: 999999999; label: qsTr("Key lifetime"); onEdited: view.sshEdited() }
+                    NumberBox { id: sshLifetime; objectName: "modernQuickEditorSshLifetime"; pal: view.pal; from: 0; to: 999999999; label: qsTr("Key lifetime"); onEdited: view.sshEdited() }
                 }
             }
 

@@ -102,6 +102,7 @@ private slots:
     void testEditorHistoryRestoreAndDelete();
     void testSelectionWhileEditingAsks();
     void testEditorTotpSetup();
+    void testPasswordGenerator();
     void testEditorSshAgent();
     void testEditorColorsAndPluginData();
     void testEditorPasskey();
@@ -854,6 +855,73 @@ void TestGuiModernQuick::testSelectionWhileEditingAsks()
     QCOMPARE(m_dbWidget->currentSelectedEntry()->title(), QStringLiteral("Git Hosting"));
 }
 
+void TestGuiModernQuick::testPasswordGenerator()
+{
+    openEditor(QStringLiteral("Demo Bank"));
+    auto entry = m_dbWidget->currentSelectedEntry();
+    const auto oldPassword = entry->password();
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickEditorGenerate"), "clicked"));
+    auto generatorPopup = item("modernQuickEditor")->findChild<QObject*>("modernQuickGenerator");
+    QVERIFY(generatorPopup);
+    QTRY_VERIFY(generatorPopup->property("opened").toBool());
+
+    // Password mode with upstream's generator: length and classes from the popup
+    generatorPopup->setProperty("type", 0);
+    generatorPopup->setProperty("length", 32);
+    generatorPopup->setProperty("lower", true);
+    generatorPopup->setProperty("upper", false);
+    generatorPopup->setProperty("numbers", true);
+    generatorPopup->setProperty("special", false);
+    generatorPopup->setProperty("advanced", false);
+    QVERIFY(QMetaObject::invokeMethod(generatorPopup, "regenerate"));
+    auto output = item("modernQuickGeneratorOutput");
+    QVERIFY(output);
+    const auto generated = output->property("text").toString();
+    QCOMPARE(generated.length(), 32);
+    for (const auto& c : generated) {
+        QVERIFY(c.isLower() || c.isDigit());
+    }
+    auto resultOf = [generatorPopup] {
+        const auto value = generatorPopup->property("result");
+        return value.canConvert<QJSValue>() ? value.value<QJSValue>().toVariant().toMap() : value.toMap();
+    };
+    const auto result = resultOf();
+    QVERIFY(result.value("valid").toBool());
+    QVERIFY(result.value("entropy").toDouble() > 100);
+    // The generated password is not reachable outside its input
+    for (const auto& value : qmlStringValues(true)) {
+        QVERIFY2(!value.contains(generated), "generated password reachable outside its input");
+    }
+
+    // No character group: invalid, nothing to use
+    generatorPopup->setProperty("lower", false);
+    generatorPopup->setProperty("numbers", false);
+    QVERIFY(QMetaObject::invokeMethod(generatorPopup, "regenerate"));
+    QVERIFY(!resultOf().value("valid").toBool());
+    QVERIFY(output->property("text").toString().isEmpty());
+
+    // Passphrase
+    generatorPopup->setProperty("type", 1);
+    generatorPopup->setProperty("wordCount", 5);
+    generatorPopup->setProperty("separator", QStringLiteral("-"));
+    QVERIFY(QMetaObject::invokeMethod(generatorPopup, "regenerate"));
+    const auto passphrase = output->property("text").toString();
+    QCOMPARE(passphrase.split(QLatin1Char('-')).size(), 5);
+
+    // Use copies it into the password input (in C++) and saves the settings
+    QVERIFY(QMetaObject::invokeMethod(generatorPopup, "use"));
+    QTRY_VERIFY(!generatorPopup->property("opened").toBool());
+    QCOMPARE(editorInput("modernQuickEditorPassword")->property("text").toString(), passphrase);
+    QCOMPARE(config()->get(Config::PasswordGenerator_Type).toInt(), 1);
+    QCOMPARE(config()->get(Config::PasswordGenerator_WordCount).toInt(), 5);
+    QCOMPARE(config()->get(Config::PasswordGenerator_Length).toInt(), 32);
+    QVERIFY(bridge()->editor()->modified());
+    QCOMPARE(entry->password(), oldPassword);
+    QVERIFY(saveEditor());
+    QCOMPARE(entry->password(), passphrase);
+    config()->set(Config::PasswordGenerator_Type, 0);
+}
+
 void TestGuiModernQuick::testEditorTotpSetup()
 {
     openEditor(QStringLiteral("Demo Bank"));
@@ -1504,6 +1572,17 @@ void TestGuiModernQuick::testScreenshots()
         QTest::qWait(400);
         QVERIFY(
             m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-editor-%1.png").arg(theme))));
+        QMetaObject::invokeMethod(item("modernQuickEditorGenerate"), "clicked");
+        if (auto generatorPopup = item("modernQuickEditor")->findChild<QObject*>("modernQuickGenerator")) {
+            generatorPopup->setProperty("advanced", true);
+            QMetaObject::invokeMethod(generatorPopup, "regenerate");
+            QTest::qWait(400);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-generator-%1.png").arg(theme))));
+            generatorPopup->setProperty("advanced", false);
+            QMetaObject::invokeMethod(generatorPopup, "close");
+            QTest::qWait(200);
+        }
         QMetaObject::invokeMethod(item("modernQuickEditorCancel"), "clicked");
         QTRY_VERIFY(!bridge()->editor());
 

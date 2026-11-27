@@ -23,6 +23,9 @@
         <file>ThemeEditor.qml</file>
         <file>ThemePreview.qml</file>
         <file>Toggle.qml</file>
+        <file>NumberBox.qml</file>
+        <file>Dropdown.qml</file>
+        <file>PasswordGenerator.qml</file>
         <file>TotpRing.qml</file>
     </qresource>
 </RCC>

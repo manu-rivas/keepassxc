@@ -16,6 +16,7 @@
  */
 
 #include "QuickBridge.h"
+#include "QuickPasswordGenerator.h"
 
 #include <QAction>
 #include <QCursor>
@@ -57,6 +58,7 @@ namespace ModernUI
         , m_tagView(tagView)
         , m_entryView(entryView)
         , m_entryModel(new QuickEntryModel(entryView, imageKey, this))
+        , m_generator(new QuickPasswordGenerator(this))
         , m_imageKey(imageKey)
     {
         connect(
@@ -683,5 +685,9 @@ namespace ModernUI
     void QuickBridge::emitCurrentChanged()
     {
         emit currentChanged();
+    }
+    QuickPasswordGenerator* QuickBridge::generator() const
+    {
+        return m_generator;
     }
 } // namespace ModernUI

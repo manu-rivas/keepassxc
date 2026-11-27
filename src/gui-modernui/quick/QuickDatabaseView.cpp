@@ -33,6 +33,7 @@
 #include "QuickGroupEditor.h"
 #include "QuickIconLibrary.h"
 #include "QuickImageProvider.h"
+#include "QuickPasswordGenerator.h"
 #include "QuickTheme.h"
 #include "SecretText.h"
 
@@ -67,6 +68,8 @@ namespace ModernUI
                 "org.keepassxc.modern", 1, 0, "GroupEditorSession", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickIconLibrary>(
                 "org.keepassxc.modern", 1, 0, "IconLibrary", QStringLiteral("Provided by KeePassXC"));
+            qmlRegisterUncreatableType<QuickPasswordGenerator>(
+                "org.keepassxc.modern", 1, 0, "PasswordGeneratorSession", QStringLiteral("Provided by KeePassXC"));
             qRegisterMetaType<QuickPalette>();
         }
     } // namespace

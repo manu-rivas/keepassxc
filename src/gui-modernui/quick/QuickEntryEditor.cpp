@@ -44,13 +44,10 @@
 #include "core/PasswordHealth.h"
 #include "core/Tools.h"
 #include "core/Totp.h"
-#include "gui-modernui/components/Components.h"
-#include "gui-modernui/theme/Theme.h"
 #include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
-#include "gui/PasswordGeneratorWidget.h"
 
 #ifdef KPXC_FEATURE_BROWSER
 #include "browser/BrowserService.h"
@@ -1097,24 +1094,6 @@ namespace ModernUI
         if (input && m_source && index >= 0 && index < m_fieldKeys.size()) {
             input->setProperty(TextProperty, m_source->attributes()->value(m_fieldKeys.at(index)));
         }
-    }
-
-    void QuickEntryEditor::generatePassword(QQuickItem* input)
-    {
-        if (!m_dbWidget || !input) {
-            return;
-        }
-        // The existing generator (algorithm and settings unchanged), styled like the rest of the Modern UI
-        auto generator = PasswordGeneratorWidget::popupGenerator(m_dbWidget);
-        stylePasswordGenerator(generator, Theme::current(), false);
-        QPointer<QQuickItem> target(input);
-        connect(generator, &PasswordGeneratorWidget::appliedPassword, this, [this, target](const QString& password) {
-            if (target) {
-                target->setProperty(TextProperty, password);
-                setModified(true);
-                emit passwordGenerated();
-            }
-        });
     }
 
     int QuickEntryEditor::passwordQuality(QQuickItem* input) const

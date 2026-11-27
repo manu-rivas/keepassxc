@@ -26,6 +26,7 @@
 
 #include "QuickEntryEditor.h"
 #include "QuickGroupEditor.h"
+#include "QuickPasswordGenerator.h"
 
 class DatabaseWidget;
 class Entry;
@@ -79,6 +80,7 @@ namespace ModernUI
         Q_PROPERTY(bool totpVisible READ totpVisible NOTIFY currentChanged)
         // The open editing session, or null
         Q_PROPERTY(ModernUI::QuickEntryEditor* editor READ editor NOTIFY editorChanged)
+        Q_PROPERTY(ModernUI::QuickPasswordGenerator* generator READ generator CONSTANT)
         Q_PROPERTY(ModernUI::QuickGroupEditor* groupEditor READ groupEditor NOTIFY groupEditorChanged)
 
     public:
@@ -123,6 +125,7 @@ namespace ModernUI
         bool totpVisible() const;
 
         QuickEntryEditor* editor() const;
+        QuickPasswordGenerator* generator() const;
         // Start editing in the Qt Quick editor (called when New/Edit is requested anywhere)
         void openEditor(Entry* entry);
         void openCreator(Group* parent);
@@ -201,6 +204,7 @@ namespace ModernUI
         QPointer<TagView> m_tagView;
         QPointer<EntryView> m_entryView;
         QuickEntryModel* m_entryModel;
+        QuickPasswordGenerator* m_generator;
         int m_imageKey;
         QPointer<QuickEntryEditor> m_editor;
         QPointer<QuickGroupEditor> m_groupEditor;

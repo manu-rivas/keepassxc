@@ -187,7 +187,6 @@ namespace ModernUI
 
         Q_INVOKABLE void fillPassword(QQuickItem* input) const;
         Q_INVOKABLE void fillField(int index, QQuickItem* input) const;
-        Q_INVOKABLE void generatePassword(QQuickItem* input);
         Q_INVOKABLE int passwordQuality(QQuickItem* input) const;
 
         // Attachments (edited on a copy; committed on save)
@@ -249,7 +248,6 @@ namespace ModernUI
     signals:
         void finished(Entry* savedEntry);
         void moreOptionsRequested(Entry* entry);
-        void passwordGenerated();
         void loaded();
         void attachmentsChanged();
         void historyChanged();
