@@ -34,6 +34,7 @@
 #include <QTabBar>
 #include <QTest>
 #include <QToolBar>
+#include <functional>
 
 #include "browser/BrowserService.h"
 #include "config-keepassx-tests.h"
@@ -1613,26 +1614,79 @@ void TestGuiModernQuick::testApplicationSettings()
 
 void TestGuiModernQuick::testContextMenus()
 {
+    // Finds an item by text, depth first; returns its map or an empty one
+    std::function<QVariantMap(const QVariantList&, const QString&)> find = [&find](const QVariantList& items,
+                                                                                   const QString& text) {
+        for (const auto& value : items) {
+            const auto item = value.toMap();
+            if (item.value("text").toString() == text) {
+                return item;
+            }
+            const auto found = find(item.value("items").toList(), text);
+            if (!found.isEmpty()) {
+                return found;
+            }
+        }
+        return QVariantMap();
+    };
+    auto plain = [](QAction* action) { return action->text().remove(QLatin1Char('&')); };
+
     selectEntry(QStringLiteral("Git Hosting"));
     const int row = rowOf(QStringLiteral("Demo Bank"));
-    QSignalSpy entrySpy(m_dbWidget, &DatabaseWidget::entryContextMenuRequested);
-    // Right-click selects the row and opens the standard entry menu (MainWindow::showEntryContextMenu)
+    QSignalSpy menuSpy(bridge(), &QuickBridge::contextMenuRequested);
+    QSignalSpy widgetSpy(m_dbWidget, &DatabaseWidget::entryContextMenuRequested);
+    // Right-click selects the row and opens the Qt Quick mirror of MainWindow's entry menu (no QMenu)
     bridge()->showEntryContextMenu(row);
-    QCOMPARE(entrySpy.count(), 1);
     QCOMPARE(m_dbWidget->currentSelectedEntry()->title(), QStringLiteral("Demo Bank"));
-    QTRY_VERIFY(QApplication::activePopupWidget());
-    QApplication::activePopupWidget()->close();
-    QTRY_VERIFY(!QApplication::activePopupWidget());
+    QCOMPARE(menuSpy.count(), 1);
+    QCOMPARE(widgetSpy.count(), 0);
+    QVERIFY(!QApplication::activePopupWidget());
+    auto menu = quickView()->findChild<QObject*>(QStringLiteral("modernQuickContextMenu"));
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
 
+    const auto items = menuSpy.first().first().toList();
+    auto copyUsername = m_mainWindow->findChild<QAction*>(QStringLiteral("actionEntryCopyUsername"));
+    auto editEntry = m_mainWindow->findChild<QAction*>(QStringLiteral("actionEntryEdit"));
+    const auto copyItem = find(items, plain(copyUsername));
+    QVERIFY(!copyItem.isEmpty());
+    QCOMPARE(copyItem.value("shortcut").toString(), copyUsername->shortcut().toString(QKeySequence::NativeText));
+    QVERIFY(!find(items, plain(editEntry)).isEmpty());
+    // Dynamic submenus are filled by MainWindow (tags of the database, checked for the entry's tags)
+    auto tagsMenu = m_mainWindow->findChild<QMenu*>(QStringLiteral("menuTags"));
+    const auto tags = find(items, plain(tagsMenu->menuAction()));
+    QVERIFY(!tags.value("items").toList().isEmpty());
+    // No separator at either end or twice in a row
+    QVERIFY(!items.first().toMap().value("separator").toBool());
+    QVERIFY(!items.last().toMap().value("separator").toBool());
+    for (int i = 1; i < items.size(); ++i) {
+        QVERIFY(
+            !(items.at(i).toMap().value("separator").toBool() && items.at(i - 1).toMap().value("separator").toBool()));
+    }
+
+    // Picking an item triggers the same QAction after the menu closes
+    QSignalSpy triggered(copyUsername, &QAction::triggered);
+    QMetaObject::invokeMethod(menu, "close");
+    bridge()->triggerMenuItem(copyItem.value("id").toInt());
+    QTRY_COMPARE(triggered.count(), 1);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+
+    // Group menu: MainWindow's Groups menu
     auto model = qobject_cast<GroupModel*>(bridge()->groupModel());
     auto group = m_dbWidget->database()->rootGroup()->children().first();
     QSignalSpy groupSpy(m_dbWidget, &DatabaseWidget::groupContextMenuRequested);
     bridge()->showGroupContextMenu(model->index(group));
-    QCOMPARE(groupSpy.count(), 1);
     QTRY_COMPARE(m_dbWidget->currentGroup(), group);
-    QTRY_VERIFY(QApplication::activePopupWidget());
-    QApplication::activePopupWidget()->close();
-    QTRY_VERIFY(!QApplication::activePopupWidget());
+    QCOMPARE(groupSpy.count(), 0);
+    QCOMPARE(menuSpy.count(), 2);
+    auto newGroup = m_mainWindow->findChild<QAction*>(QStringLiteral("actionGroupNew"));
+    QVERIFY(!find(menuSpy.last().first().toList(), plain(newGroup)).isEmpty());
+    QTRY_VERIFY(menu->property("opened").toBool());
+    // Locking closes an open menu
+    m_dbWidget->database()->markAsClean();
+    m_dbWidget->lock();
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QVERIFY(!QApplication::activePopupWidget());
 }
 
 void TestGuiModernQuick::testGroupExpansionPersisted()
@@ -1924,6 +1978,31 @@ void TestGuiModernQuick::testScreenshots()
         selectEntry(QStringLiteral("Git Hosting"));
         QTest::qWait(300);
         QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-%1.png").arg(theme))));
+        {
+            // Entry context menu at the row, with the Tags submenu open
+            auto list = item("modernQuickEntryList");
+            QCursor::setPos(list ? list->mapToGlobal(QPointF(160, 470)).toPoint() : QPoint(400, 600));
+            bridge()->showEntryContextMenu(rowOf(QStringLiteral("Git Hosting")));
+            auto menu = quickView()->findChild<QObject*>(QStringLiteral("modernQuickContextMenu"));
+            QTRY_VERIFY(menu && menu->property("opened").toBool());
+            QTest::qWait(300);
+            QVERIFY(
+                m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-menu-%1.png").arg(theme))));
+            const auto tagsText = m_mainWindow->findChild<QMenu*>(QStringLiteral("menuTags"))->title().remove('&');
+            const int count = menu->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                QQuickItem* entryItem = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, entryItem), Q_ARG(int, i));
+                if (entryItem && entryItem->property("text").toString() == tagsText) {
+                    QMetaObject::invokeMethod(entryItem, "triggered");
+                }
+            }
+            QTest::qWait(300);
+            QVERIFY(m_mainWindow->grab().save(
+                QDir(dir).absoluteFilePath(QStringLiteral("quick-menu-tags-%1.png").arg(theme))));
+            QMetaObject::invokeMethod(menu, "close");
+            QTRY_VERIFY(!menu->property("opened").toBool());
+        }
         {
             // Two open databases: tabs in the top bar
             TemporaryFile second;

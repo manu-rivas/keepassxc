@@ -62,6 +62,19 @@ Rectangle {
         Reports { reports: kpxc.reports }
     }
 
+    // Entry and group context menus: a mirror of MainWindow's menus (see QuickContextMenu)
+    ModernMenu {
+        id: contextMenu
+        objectName: "modernQuickContextMenu"
+        onPicked: (id) => kpxc.triggerMenuItem(id)
+        onClosed: kpxc.contextMenuClosed()
+    }
+    Connections {
+        target: kpxc
+        function onContextMenuRequested(items) { contextMenu.show(items) }
+        function onContextMenuDismissed() { contextMenu.close() }
+    }
+
     CopyToast {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom

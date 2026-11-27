@@ -29,6 +29,7 @@
         <file>Reports.qml</file>
         <file>DatabaseSettings.qml</file>
         <file>Settings.qml</file>
+        <file>ModernMenu.qml</file>
         <file>TopBar.qml</file>
         <file>GeneratorWindow.qml</file>
         <file>TotpRing.qml</file>

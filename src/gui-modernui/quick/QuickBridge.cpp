@@ -59,6 +59,7 @@ namespace ModernUI
         , m_entryView(entryView)
         , m_entryModel(new QuickEntryModel(entryView, imageKey, this))
         , m_generator(new QuickPasswordGenerator(this))
+        , m_contextMenu(new QuickContextMenu(this))
         , m_imageKey(imageKey)
     {
         connect(
@@ -85,6 +86,8 @@ namespace ModernUI
             closeEditor(nullptr);
             closeGroupEditor(nullptr);
             closePage();
+            m_contextMenu->close();
+            emit contextMenuDismissed();
         });
         // Picking another entry or group while editing asks before discarding changes
         connect(entryView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
@@ -102,6 +105,8 @@ namespace ModernUI
             closeEditor(nullptr);
             closeGroupEditor(nullptr);
             closePage();
+            m_contextMenu->close();
+            emit contextMenuDismissed();
             emit databaseChanged();
             emit listChanged();
             emitCurrentChanged();
@@ -163,9 +168,28 @@ namespace ModernUI
 
     void QuickBridge::showEntryContextMenu(int row)
     {
-        if (m_dbWidget && selectRow(row)) {
-            emit m_dbWidget->entryContextMenuRequested(QCursor::pos());
+        if (!m_dbWidget || !selectRow(row)) {
+            return;
         }
+        // Same choice as MainWindow::showEntryContextMenu()
+        const bool entrySelected = m_dbWidget->numberOfSelectedEntries() > 0;
+        const auto items = m_contextMenu->open(QuickContextMenu::entryMenu(getMainWindow(), entrySelected));
+        if (items.isEmpty()) {
+            m_contextMenu->close();
+            emit m_dbWidget->entryContextMenuRequested(QCursor::pos());
+            return;
+        }
+        emit contextMenuRequested(items);
+    }
+
+    void QuickBridge::triggerMenuItem(int id)
+    {
+        m_contextMenu->trigger(id);
+    }
+
+    void QuickBridge::contextMenuClosed()
+    {
+        m_contextMenu->close();
     }
 
     void QuickBridge::showGroupContextMenu(const QModelIndex& index)
@@ -175,7 +199,13 @@ namespace ModernUI
             return;
         }
         selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
-        emit m_dbWidget->groupContextMenuRequested(QCursor::pos());
+        const auto items = m_contextMenu->open(QuickContextMenu::groupMenu(getMainWindow()));
+        if (items.isEmpty()) {
+            m_contextMenu->close();
+            emit m_dbWidget->groupContextMenuRequested(QCursor::pos());
+            return;
+        }
+        emit contextMenuRequested(items);
     }
 
     bool QuickBridge::isGroupExpanded(const QModelIndex& index) const

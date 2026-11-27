@@ -24,6 +24,7 @@
 #include <QPointer>
 #include <QStringList>
 
+#include "QuickContextMenu.h"
 #include "QuickDatabaseSettings.h"
 #include "QuickEntryEditor.h"
 #include "QuickGroupEditor.h"
@@ -182,6 +183,9 @@ namespace ModernUI
         // Existing context menus of the main window, at the mouse position
         Q_INVOKABLE void showEntryContextMenu(int row);
         Q_INVOKABLE void showGroupContextMenu(const QModelIndex& index);
+        // The Qt Quick context menu (a mirror of MainWindow's menu) picked an item, or closed
+        Q_INVOKABLE void triggerMenuItem(int id);
+        Q_INVOKABLE void contextMenuClosed();
         // Group expansion is stored in the database (Group::isExpanded), as the Classic GroupView does
         Q_INVOKABLE bool isGroupExpanded(const QModelIndex& index) const;
         Q_INVOKABLE void setGroupExpanded(const QModelIndex& index, bool expanded);
@@ -199,6 +203,10 @@ namespace ModernUI
         void editorChanged();
         void groupEditorChanged();
         void pageChanged();
+        // Show the Qt Quick context menu with these items (see QuickContextMenu)
+        void contextMenuRequested(const QVariantList& items);
+        // Close the Qt Quick context menu (the database locks or is replaced)
+        void contextMenuDismissed();
         // The group editor asked for the standard group editor (KeeShare, restriction key, properties)
         void groupMoreOptionsRequested(Group* group);
         // The editor asked for the standard editor (auto-type, attachments, icon, history...)
@@ -227,6 +235,7 @@ namespace ModernUI
         QPointer<QuickReports> m_reports;
         QPointer<QuickDatabaseSettings> m_databaseSettings;
         QPointer<QuickSettings> m_settings;
+        QuickContextMenu* m_contextMenu;
     };
 } // namespace ModernUI
 

@@ -34,6 +34,12 @@ security properties. The first step is already implemented on the branch `featur
 |---|---|
 | ![Qt Quick editor advanced sections, light](screenshots/quick-editor-advanced-light.png) | ![Qt Quick editor advanced sections, dark](screenshots/quick-editor-advanced-dark.png) |
 
+**Context menu** (mirror of the standard entry menu; the same actions and submenus):
+
+| Light, tags submenu | Dark |
+|---|---|
+| ![Context menu with tags submenu](screenshots/quick-menu-tags-light.png) | ![Context menu, dark](screenshots/quick-menu-dark.png) |
+
 **Password generator** (popup in the editor; the top bar opens it in a window):
 
 | Light | Dark |
@@ -218,7 +224,7 @@ below.
 | `tagModel` | The existing `TagModel`. |
 | Selected-entry properties | Title, username, URL, notes (empty when *Hide notes* is set), tags, expiry, modification time, attachment count, `entryHasPassword`, `entryHasTotp`, `totpPeriod`. |
 | Invokable requests | `selectEntry`, `editEntry`, `copyUsername`, `copyPassword`, `copyUrl`, `copyTotp`, `openUrl`, `newEntry`, `newGroup`, `lock`, `showAllEntries`, `clearSearch`, `activateTag`, `openReports`, `openDatabaseSettings`, `openAppearance`, `openSettings`, `clearClipboard`. Each one calls the existing `DatabaseWidget` slot or `QAction`, so confirmations, clipboard timeout, auto-save and locking are upstream's. |
-| Interaction requests | `showEntryContextMenu(row)` / `showGroupContextMenu(index)` select the item and emit the existing `DatabaseWidget::entryContextMenuRequested` / `groupContextMenuRequested` signals, so `MainWindow` shows its usual menus. `isGroupExpanded` / `setGroupExpanded` use `Group::isExpanded`. `moveEntryToGroup(row, group, copy)` passes the entry model's own MIME data to `GroupModel::dropMimeData`, the same path as a drag in the Classic view. `findRow(prefix, from)` backs type-ahead. |
+| Interaction requests | `showEntryContextMenu(row)` / `showGroupContextMenu(index)` select the item and open a Qt Quick mirror of `MainWindow`'s own entry or group menu (see *Context menus* below); `triggerMenuItem(id)` triggers the chosen `QAction`. `isGroupExpanded` / `setGroupExpanded` use `Group::isExpanded`. `moveEntryToGroup(row, group, copy)` passes the entry model's own MIME data to `GroupModel::dropMimeData`, the same path as a drag in the Classic view. `findRow(prefix, from)` backs type-ahead. |
 | `editor`, `groupEditor` | The open `QuickEntryEditor` / `QuickGroupEditor` session, or null. See below. |
 | `generator` | `QuickPasswordGenerator`, shared by the editor popup and the standalone generator window. |
 | `page`, `reports`, `databaseSettings`, `settings`, `closePage()` | The full page shown over the entry list and details (`"reports"`, `"databaseSettings"`, `"settings"`) and its session object. Navigating to a group, searching, locking or replacing the database closes it. |
@@ -306,6 +312,14 @@ only ids from a fixed table reach `Config`. After saving, `MainWindow::applySett
 timer, tray icon), and changing the interface asks to restart. Language, toolbar, Browser Integration, SSH
 Agent, KeeShare and the remaining options stay in the standard settings. The *Preferences* menu item still
 opens the standard settings.
+
+**Context menus.** `QuickContextMenu` mirrors `MainWindow`'s existing `QMenu`s instead of defining menus of
+its own. It emits `aboutToShow` on the menu and its submenus, so `MainWindow` fills the dynamic submenus
+(attributes, TOTP, tags, Auto-Type sequences) and takes its context-menu focus lock exactly as for its own
+popup, then hands QML the visible actions: text, shortcut, enabled and checked state, separators collapsed as
+in `QMenu`. Picking an item triggers the same `QAction` once the menu has closed, so every confirmation and
+the clipboard timeout are upstream's. Locking or replacing the database closes the menu. `ModernMenu.qml`
+draws it with the theme tokens (rounded card, soft shadow, quiet hover, right-aligned shortcuts).
 
 **One engine.** All tabs share one `QQmlEngine` (reference-counted by the views and the theme editor, and
 destroyed with the last of them, before `QApplication`), with the `theme` and the image provider registered once.
@@ -467,7 +481,9 @@ window), the reports (statistics equal `DatabaseStats`, no password in any row, 
 the QML editor, navigation and locking close the page), the database settings (every General field saved,
 history truncation, recycle bin question, icon purge and in-use deletion, credentials opening the standard
 page) and the application settings (same keys, inverted values stored as booleans, ranges clamped, unknown
-ids ignored, minimize/lock rule, remembered databases removed, cancel keeps everything).
+ids ignored, minimize/lock rule, remembered databases removed, cancel keeps everything), and the context
+menus (no `QMenu` popup, same actions and shortcuts, dynamic submenus filled, separators collapsed, picking
+triggers the `QAction`, locking closes the menu).
 
 Results on this machine (macOS, Apple Silicon, Qt 6.12): `testguimodernquick` 48/48 and `ctest` 48/48 with
 the option on (excluding `testgui`/`testguibrowser`, as in the main guide). The default build (option off)
