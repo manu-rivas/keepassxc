@@ -469,6 +469,27 @@ namespace ModernUI
         if (!data || !groups->canDropMimeData(data.data(), action, -1, 0, group)) {
             return false;
         }
+        // A drop is easy to make by accident, and a move takes the entry out of the list on screen: asked
+        // first (a copy leaves everything where it was)
+        QPointer<Entry> entry = m_entryModel->entryAt(row);
+        QPointer<Group> target = groupAt(group);
+        if (!copy && entry && target) {
+            if (entry->group() == target) {
+                return false;
+            }
+            const auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
+            const auto answer =
+                QuickMessageBox::question(m_dbWidget,
+                                          tr("Move entry?"),
+                                          tr("Move \"%1\" to the group \"%2\"?").arg(entry->title(), target->name()),
+                                          MessageBox::Move | MessageBox::Cancel,
+                                          MessageBox::Move);
+            // The question waits in a nested event loop: the database may have locked or been replaced
+            if (answer != MessageBox::Move || !m_dbWidget || m_dbWidget->isLocked() || m_dbWidget->database() != db
+                || !entry || !target || !groupAt(group) || m_entryModel->entryAt(row) != entry) {
+                return false;
+            }
+        }
         return groups->dropMimeData(data.data(), action, -1, 0, group);
     }
 

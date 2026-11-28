@@ -94,6 +94,7 @@ Rectangle {
         NavItem {
             id: rootRow
             objectName: "modernQuickRootGroup"
+            visible: groups.rootHidden
             Layout.fillWidth: true
             iconName: "folder"
             text: kpxc.rootGroupName
@@ -129,7 +130,9 @@ Rectangle {
             id: groups
             objectName: "modernQuickGroups"
             // The groups inside the root group are the first level
-            function applyRoot() { groups.rootIndex = kpxc.rootGroupIndex() }
+            // (TreeView.rootIndex needs Qt 6.6; without it the tree keeps the root group as its first row)
+            readonly property bool rootHidden: "rootIndex" in groups
+            function applyRoot() { if (rootHidden) groups.rootIndex = kpxc.rootGroupIndex() }
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 80

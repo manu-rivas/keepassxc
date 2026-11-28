@@ -35,6 +35,10 @@ Rectangle {
                      checkable: true, checked: kpxc.sortKey !== "manual" && !kpxc.sortDescending })
         items.push({ id: 101, text: qsTr("Descending"), shortcut: "", icon: "", enabled: true,
                      checkable: true, checked: kpxc.sortKey !== "manual" && kpxc.sortDescending })
+        // What a group lists (see QuickBridge::listSubgroups)
+        items.push({ separator: true })
+        items.push({ id: 200, text: qsTr("Include subgroups"), shortcut: "", icon: "", enabled: true,
+                     checkable: true, checked: chrome.includeSubgroups })
         return items
     }
     ModernMenu {
@@ -43,7 +47,9 @@ Rectangle {
         pal: panel.pal
         onPicked: (id) => {
             const current = panel.sortKeys.indexOf(kpxc.sortKey) >= 0 ? kpxc.sortKey : "title"
-            if (id >= 100)
+            if (id === 200)
+                chrome.includeSubgroups = !chrome.includeSubgroups
+            else if (id >= 100)
                 kpxc.setSort(current, id === 101)
             else
                 kpxc.setSort(panel.sortKeys[id], kpxc.sortKey === panel.sortKeys[id] ? kpxc.sortDescending : false)

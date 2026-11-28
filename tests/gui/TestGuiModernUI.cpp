@@ -2793,6 +2793,11 @@ void TestGuiModernUI::testMoveEntryToGroup()
         }
     }
     QVERIFY(row >= 0);
+    // A move is asked first; without a yes the entry stays
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    QVERIFY(!bridge()->moveEntryToGroup(row, model->index(target)));
+    QVERIFY(entry->group() != target);
+    MessageBox::setNextAnswer(MessageBox::Move);
     QVERIFY(bridge()->moveEntryToGroup(row, model->index(target)));
     QTRY_COMPARE(entry->group(), target);
     QVERIFY(!bridge()->moveEntryToGroup(-1, model->index(target)));

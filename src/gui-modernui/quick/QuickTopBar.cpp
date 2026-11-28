@@ -38,7 +38,9 @@
 
 #include "QuickDatabaseStyle.h"
 #include "QuickDatabaseView.h"
+#ifdef Q_OS_MACOS
 #include "QuickMacWindow.h"
+#endif
 #include "QuickNewDatabase.h"
 #include "QuickPanel.h"
 #include "QuickPasswordGenerator.h"
@@ -313,6 +315,7 @@ namespace ModernUI
 
     void QuickChrome::updateTitleBar()
     {
+#ifdef Q_OS_MACOS
         auto window = m_toolBar ? m_toolBar->window() : nullptr;
         if (!m_titleBarManaged || !window || !window->windowHandle() || !window->isVisible()) {
             return;
@@ -363,6 +366,7 @@ namespace ModernUI
             m_titleInset = titleInset;
             emit titleInsetChanged();
         }
+#endif
     }
 
     int QuickChrome::titleInset() const
