@@ -13,6 +13,7 @@ Rectangle {
     objectName: "modernQuickUnlockRoot"
     readonly property var pal: theme.main
     readonly property var st: unlock ? unlock.state : ({})
+    property bool capsLock: false
     color: pal.content
 
     function focusPassword() {
@@ -206,6 +207,12 @@ Rectangle {
                         onTextEdited: unlock.passwordEdited()
                         onAccepted: unlock.unlock()
                         Keys.onEscapePressed: unlock.escape()
+                        // Caps Lock warning, as the Classic password field shows
+                        Keys.onPressed: (event) => { page.capsLock = unlock.capsLockOn(); event.accepted = false }
+                        Keys.onReleased: (event) => { page.capsLock = unlock.capsLockOn(); event.accepted = false }
+                        onActiveFocusChanged: page.capsLock = activeFocus && unlock.capsLockOn()
+                        // A password left shown is masked again after a while
+                        Timer { interval: 60000; running: passwordInput.shown; onTriggered: passwordInput.shown = false }
                     }
                     IconButton {
                         id: reveal
@@ -216,6 +223,23 @@ Rectangle {
                         text: passwordInput.shown ? qsTr("Hide password") : qsTr("Show password")
                         pal: page.pal
                         onClicked: passwordInput.shown = !passwordInput.shown
+                    }
+                }
+
+                RowLayout {
+                    objectName: "modernQuickUnlockCapsLock"
+                    visible: page.capsLock
+                    Layout.fillWidth: true
+                    spacing: 8
+                    ModernIcon { name: "keyboard"; size: 15; color: page.pal.warning }
+                    Text {
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                        text: qsTr("Caps Lock is on")
+                        font: theme.captionFont
+                        color: page.pal.warning
+                        Accessible.role: Accessible.AlertMessage
+                        Accessible.name: text
                     }
                 }
 

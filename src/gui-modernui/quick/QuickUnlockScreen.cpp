@@ -35,6 +35,7 @@
 #include "gui/DatabaseOpenWidget.h"
 #include "gui/MessageWidget.h"
 #include "gui/PasswordWidget.h"
+#include "gui/osutils/OSUtils.h"
 #include "gui/widgets/ElidedLabel.h"
 
 namespace ModernUI
@@ -238,6 +239,11 @@ namespace ModernUI
                                    {QStringLiteral("type"), messageType(message->messageType())}});
         }
         return map;
+    }
+
+    bool QuickUnlockScreen::capsLockOn() const
+    {
+        return osUtils->isCapslockEnabled();
     }
 
     void QuickUnlockScreen::setPasswordInput(QQuickItem* input)

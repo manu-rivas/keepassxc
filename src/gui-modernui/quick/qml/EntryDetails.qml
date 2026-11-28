@@ -210,6 +210,8 @@ Rectangle {
                     SecretText {
                         id: password
                         objectName: "modernQuickPassword"
+                        // A password left shown is masked again after a while
+                        Timer { interval: 60000; running: password.revealed; onTriggered: password.revealed = false }
                         width: parent.width
                         bridge: kpxc
                         kind: SecretText.Password

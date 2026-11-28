@@ -76,6 +76,8 @@ namespace ModernUI
         // Escape: the standard "press Escape again to close" behavior
         Q_INVOKABLE void escape();
         Q_INVOKABLE void closeMessage();
+        // Caps Lock state, for the warning PasswordWidget shows in the Classic page
+        Q_INVOKABLE bool capsLockOn() const;
 
     signals:
         void stateChanged();

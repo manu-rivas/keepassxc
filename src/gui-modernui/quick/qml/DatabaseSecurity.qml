@@ -318,6 +318,7 @@ ColumnLayout {
                         property bool revealed: false
                         // Leaving the form (cancel, saved) hides the next password typed here again
                         onVisibleChanged: if (!visible) revealed = false
+                        Timer { interval: 60000; running: revealButton.revealed; onTriggered: revealButton.revealed = false }
                         iconName: revealed ? "eye-off" : "eye"
                         text: revealed ? qsTr("Hide password") : qsTr("Show password")
                         pal: page.pal
