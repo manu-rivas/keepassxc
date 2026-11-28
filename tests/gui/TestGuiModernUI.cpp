@@ -182,6 +182,10 @@ private slots:
     void testConcealedInputsKeepNoUndoHistory();
     void testNewFieldShowsCursor();
     void testTotpCodeBeforeSaving();
+    void testNoSecretReachesTheScene();
+    void testActiveTagIsMarked();
+    void testExpiringNoticeOnUnlock();
+    void testUndoAfterDelete();
     void testScreenshots();
 
 private:
@@ -3321,6 +3325,122 @@ void TestGuiModernUI::testTotpCodeBeforeSaving()
     bridge()->editor()->cancel();
     QTRY_VERIFY(!bridge()->editor());
     QVERIFY(!entry->hasTotp());
+}
+
+// Every entry, in the details and in its editor, and every page: no password, protected attribute or
+// one-time password secret of the database is a string of the scene (inputs being edited aside)
+void TestGuiModernUI::testNoSecretReachesTheScene()
+{
+    QStringList secrets;
+    QStringList titles;
+    for (auto entry : m_dbWidget->database()->rootGroup()->entriesRecursive()) {
+        titles << entry->title();
+        if (entry->password().size() >= 6) {
+            secrets << entry->password();
+        }
+        for (const auto& key : entry->attributes()->customKeys()) {
+            if (entry->attributes()->isProtected(key) && entry->attributes()->value(key).size() >= 6) {
+                secrets << entry->attributes()->value(key);
+            }
+        }
+        if (const auto settings = entry->totpSettings()) {
+            secrets << settings->key;
+        }
+    }
+    secrets.removeDuplicates();
+    QVERIFY(secrets.size() >= 5);
+    auto clean = [&](const QString& where) {
+        for (const auto& value : qmlStringValues(true)) {
+            for (const auto& secret : secrets) {
+                if (value.contains(secret)) {
+                    qWarning() << "secret in the scene at" << where;
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    m_dbWidget->search(QStringLiteral("*"));
+    QApplication::processEvents();
+    for (const auto& title : titles) {
+        if (rowOf(title) < 0) {
+            continue;
+        }
+        selectEntry(title);
+        QApplication::processEvents();
+        QVERIFY2(clean(title), qPrintable(title));
+        openEditor(title);
+        QApplication::processEvents();
+        QVERIFY2(clean(title + QStringLiteral(" (editor)")), qPrintable(title));
+        bridge()->editor()->cancel();
+        QTRY_VERIFY(!bridge()->editor());
+    }
+    bridge()->openReports();
+    QTRY_COMPARE(bridge()->page(), QStringLiteral("reports"));
+    QTest::qWait(200);
+    QVERIFY(clean(QStringLiteral("reports")));
+    bridge()->closePage();
+}
+
+void TestGuiModernUI::testActiveTagIsMarked()
+{
+    auto tags = bridge()->tagModel();
+    int tagRow = -1;
+    for (int row = 0; row < tags->rowCount(); ++row) {
+        if (tags->index(row, 0).data(Qt::UserRole).toString() == QLatin1String("has:totp")) {
+            tagRow = row;
+        }
+    }
+    QVERIFY(tagRow >= 0);
+    bridge()->activateTag(tagRow);
+    QTRY_COMPARE(bridge()->activeTagRow(), tagRow);
+    QTRY_VERIFY(item(QStringLiteral("modernQuickTag_%1").arg(tagRow))->property("selected").toBool());
+    bridge()->showAllEntries();
+    QTRY_VERIFY(bridge()->activeTagRow() != tagRow);
+    QTRY_VERIFY(!item(QStringLiteral("modernQuickTag_%1").arg(tagRow))->property("selected").toBool());
+}
+
+// The Classic unlock opens on a search for expiring entries; here it becomes a notice over all entries
+void TestGuiModernUI::testExpiringNoticeOnUnlock()
+{
+    QVERIFY(config()->get(Config::GUI_ShowExpiredEntriesOnDatabaseUnlock).toBool());
+    emit m_dbWidget->requestSearch(QStringLiteral("is:expired-3"));
+    QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QStringLiteral("is:expired-3"));
+    const int expiring = bridge()->entryModel()->rowCount();
+    QVERIFY(expiring > 0);
+    emit m_dbWidget->databaseUnlocked();
+    QTRY_VERIFY(bridge()->allEntriesActive());
+    QCOMPARE(bridge()->expiringCount(), expiring);
+    QTRY_VERIFY(item("modernQuickExpiringNotice")->property("visible").toBool());
+
+    bridge()->showExpiring();
+    QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QStringLiteral("is:expired-3"));
+    QCOMPARE(bridge()->expiringCount(), 0);
+    bridge()->showAllEntries();
+}
+
+void TestGuiModernUI::testUndoAfterDelete()
+{
+    selectEntry(QStringLiteral("Forum"));
+    QPointer<Entry> entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry);
+    QPointer<Group> home = entry->group();
+    QCOMPARE(bridge()->recycledCount(), 0);
+    m_dbWidget->database()->recycleEntry(entry);
+    QVERIFY(entry && entry->group() != home);
+    QTRY_COMPARE(bridge()->recycledCount(), 1);
+    QTRY_VERIFY(item("modernQuickRecycleToast")->property("visible").toBool());
+    bridge()->undoRecycle();
+    QCOMPARE(entry->group(), home.data());
+    QCOMPARE(bridge()->recycledCount(), 0);
+
+    // Dismissed (or timed out), there is nothing left to undo
+    m_dbWidget->database()->recycleEntry(entry);
+    QTRY_COMPARE(bridge()->recycledCount(), 1);
+    bridge()->dismissRecycled();
+    bridge()->undoRecycle();
+    QVERIFY(entry->group() != home);
 }
 
 void TestGuiModernUI::testScreenshots()

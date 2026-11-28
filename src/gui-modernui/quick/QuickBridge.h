@@ -35,6 +35,7 @@
 #include "QuickThemeEditor.h"
 
 class DatabaseWidget;
+class QTimer;
 class Entry;
 class EntryView;
 class Group;
@@ -66,6 +67,12 @@ namespace ModernUI
         Q_PROPERTY(QString listTitle READ listTitle NOTIFY listChanged)
         Q_PROPERTY(bool searchActive READ searchActive NOTIFY listChanged)
         Q_PROPERTY(bool allEntriesActive READ allEntriesActive NOTIFY listChanged)
+        // Row of the tag or saved search the list shows right now, -1 for none
+        Q_PROPERTY(int activeTagRow READ activeTagRow NOTIFY listChanged)
+        // Entries that have expired or expire soon, found when the database was unlocked (0: no notice)
+        Q_PROPERTY(int expiringCount READ expiringCount NOTIFY expiringChanged)
+        // Entries just moved to the recycle bin that can still be put back (0: no notice)
+        Q_PROPERTY(int recycledCount READ recycledCount NOTIFY recycledChanged)
         Q_PROPERTY(int currentRow READ currentRow NOTIFY currentChanged)
         Q_PROPERTY(bool hasEntry READ hasEntry NOTIFY currentChanged)
         Q_PROPERTY(QString entryTitle READ entryTitle NOTIFY currentChanged)
@@ -119,6 +126,9 @@ namespace ModernUI
         QString listTitle() const;
         bool searchActive() const;
         bool allEntriesActive() const;
+        int activeTagRow() const;
+        int expiringCount() const;
+        int recycledCount() const;
         int currentRow() const;
         bool hasEntry() const;
         QString entryTitle() const;
@@ -174,6 +184,10 @@ namespace ModernUI
         Q_INVOKABLE void newGroup();
         Q_INVOKABLE void lock();
         Q_INVOKABLE void showAllEntries();
+        Q_INVOKABLE void showExpiring();
+        Q_INVOKABLE void dismissExpiring();
+        Q_INVOKABLE void undoRecycle();
+        Q_INVOKABLE void dismissRecycled();
         Q_INVOKABLE void clearSearch();
         Q_INVOKABLE void activateTag(int row);
         Q_INVOKABLE void openReports();
@@ -215,6 +229,8 @@ namespace ModernUI
     signals:
         void databaseChanged();
         void listChanged();
+        void expiringChanged();
+        void recycledChanged();
         void currentChanged();
         // Mirrors Clipboard::updateCountdown (status text only, never the copied value)
         void clipboardCountdown(int percentage, const QString& message);
@@ -250,6 +266,15 @@ namespace ModernUI
         QuickPasswordGenerator* m_generator;
         int m_imageKey;
         QPointer<QuickEntryEditor> m_editor;
+        void expiringAfterUnlock();
+        void watchRecycleBin();
+        void entryRecycled(Entry* entry);
+        QString m_expiringSearch;
+        int m_expiringCount = 0;
+        QPointer<Group> m_recycleBin;
+        bool m_recycleBinSeen = false;
+        QList<QPointer<Entry>> m_recycled;
+        QTimer* m_recycledTimer = nullptr;
         bool m_askingToKeepEdits = false;
         QPointer<QuickGroupEditor> m_groupEditor;
         QString m_page;

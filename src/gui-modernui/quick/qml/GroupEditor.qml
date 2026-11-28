@@ -365,7 +365,7 @@ Rectangle {
                     iconUuid: view.iconUuid
                     onPicked: (number, uuid) => { view.iconNumber = number; view.iconUuid = uuid; view.markEdited() }
                 }
-                // Color of the group's name in the sidebar
+                // Color of the dot next to the group's name in the sidebar
                 RowLayout {
                     objectName: "modernQuickGroupEditorColor"
                     Layout.fillWidth: true

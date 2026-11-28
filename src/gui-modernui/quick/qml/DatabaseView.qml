@@ -85,4 +85,55 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 24
     }
+
+    // Entries just moved to the recycle bin: put back with one click for a few seconds
+    Rectangle {
+        id: recycleToast
+        objectName: "modernQuickRecycleToast"
+        readonly property var pal: theme.main
+        readonly property bool showing: kpxc.recycledCount > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 84
+        implicitWidth: recycleRow.implicitWidth + 32
+        implicitHeight: 44
+        radius: theme.radiusLg
+        color: pal.textPrimary
+        opacity: showing ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: recycleText.text
+        Row {
+            id: recycleRow
+            anchors.verticalCenter: parent.verticalCenter
+            x: 16
+            spacing: 12
+            Text {
+                id: recycleText
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%n entries moved to the Recycle Bin", "", Math.max(1, kpxc.recycledCount))
+                font: theme.bodyStrongFont
+                color: recycleToast.pal.content
+            }
+            AbstractButton {
+                id: undoButton
+                objectName: "modernQuickRecycleUndo"
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Undo")
+                hoverEnabled: true
+                Accessible.name: text
+                contentItem: Text {
+                    textFormat: Text.PlainText
+                    text: undoButton.text
+                    font: theme.bodyStrongFont
+                    color: recycleToast.pal.accent
+                    opacity: undoButton.hovered ? 1 : 0.85
+                }
+                background: Item {}
+                onClicked: kpxc.undoRecycle()
+            }
+        }
+    }
 }

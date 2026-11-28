@@ -56,6 +56,38 @@ Rectangle {
             }
         }
 
+        // Found on unlock: entries that have expired or expire soon (instead of opening on that search)
+        Rectangle {
+            objectName: "modernQuickExpiringNotice"
+            visible: kpxc.expiringCount > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 6
+            implicitHeight: 40
+            radius: theme.radiusMd
+            color: Qt.rgba(panel.pal.warning.r, panel.pal.warning.g, panel.pal.warning.b, 0.14)
+            border.width: 1
+            border.color: Qt.rgba(panel.pal.warning.r, panel.pal.warning.g, panel.pal.warning.b, 0.45)
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 4
+                spacing: 6
+                ModernIcon { name: "clock"; size: 15; color: panel.pal.warning }
+                Text {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    text: qsTr("%n entries expired or expire soon", "", kpxc.expiringCount)
+                    elide: Text.ElideRight
+                    font: theme.captionFont
+                    color: panel.pal.textPrimary
+                }
+                TextButton { objectName: "modernQuickExpiringShow"; text: qsTr("Show"); pal: panel.pal; onClicked: kpxc.showExpiring() }
+                IconButton { iconName: "x"; text: qsTr("Dismiss"); pal: panel.pal; onClicked: kpxc.dismissExpiring() }
+            }
+        }
+
         ListView {
             id: entries
             objectName: "modernQuickEntries"

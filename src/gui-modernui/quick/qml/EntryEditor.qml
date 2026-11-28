@@ -23,6 +23,17 @@ Rectangle {
     property string iconUuid: ""
     property string fgColor: ""
     property string bgColor: ""
+    // WCAG contrast ratio of the two entry colors; below 3 the row is hard to read
+    readonly property bool lowContrast: {
+        if (fgColor.length === 0 || bgColor.length === 0)
+            return false
+        const lum = (c) => {
+            const f = (v) => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+        }
+        const a = lum(Qt.color(fgColor)), b = lum(Qt.color(bgColor))
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3
+    }
     // One-time password editing state
     property bool totpEditing: false
     property bool totpChanged: false
@@ -36,6 +47,10 @@ Rectangle {
     property int nextFieldToken: 1
 
     function markEdited() { editor.modified = true }
+
+    // Secrets left shown are masked again after a while
+    Timer { interval: 60000; running: passwordRow.revealed; onTriggered: passwordRow.revealed = false }
+    Timer { interval: 60000; running: view.totpRevealed; onTriggered: view.totpRevealed = false }
 
     // The database is about to lock or reload and the user chose to keep these changes
     Connections {
@@ -593,6 +608,7 @@ Rectangle {
                         readonly property string fieldName: nameInput.text
                         readonly property alias valueInput: valueInput
                         property bool revealed: false
+                        Timer { interval: 60000; running: fieldRow.revealed; onTriggered: fieldRow.revealed = false }
                         // A protected value is in its input only while revealed. Hidden, it stays in C++ and the
                         // input is empty: nothing to read for accessibility clients or other QML.
                         readonly property bool concealed: isProtected && !revealed
@@ -1664,6 +1680,16 @@ Rectangle {
                 SwitchRow { id: excludeToggle; objectName: "modernQuickEditorExcludeReports"; text: qsTr("Exclude from database reports") }
                 ColorRow { objectName: "modernQuickEditorForeground"; label: qsTr("Text color"); color: view.fgColor; onPicked: (c) => view.fgColor = c }
                 ColorRow { objectName: "modernQuickEditorBackground"; label: qsTr("Background color"); color: view.bgColor; onPicked: (c) => view.bgColor = c }
+                Text {
+                    textFormat: Text.PlainText
+                    objectName: "modernQuickEditorContrast"
+                    Layout.fillWidth: true
+                    visible: view.lowContrast
+                    text: qsTr("These two colors are hard to read together in the list.")
+                    wrapMode: Text.WordWrap
+                    font: theme.captionFont
+                    color: view.pal.warning
+                }
                 Text {
                     textFormat: Text.PlainText
                     visible: !view.editor.creating

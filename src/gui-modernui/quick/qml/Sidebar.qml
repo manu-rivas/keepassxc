@@ -186,20 +186,29 @@ Rectangle {
                             return "image://modern/" + kpxc.groupIcon(groupRow.modelIndex)
                         }
                     }
+                    // The group's own color (set in the group editor), as a dot: readable on any theme
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: groupName.own.length > 0
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: groupName.own.length > 0 ? groupName.own : "transparent"
+                    }
                     Text {
+                        id: groupName
                         textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         width: groups.width - x - 40
                         text: groupRow.display
                         elide: Text.ElideRight
                         font: groupRow.active ? theme.bodyStrongFont : theme.bodyFont
-                        // The group's own color, when it has one (set in the group editor)
                         readonly property string own: {
                             groupRow.decoration // dependency: re-evaluated when the group changes
                             sidebar.colorsRevision
                             return kpxc.groupColor(groupRow.modelIndex)
                         }
-                        color: own.length > 0 ? own : sidebar.pal.textPrimary
+                        color: sidebar.pal.textPrimary
                     }
                 }
             }
@@ -255,6 +264,7 @@ Rectangle {
                 height: visible ? implicitHeight : 0
                 iconName: "tag"
                 text: model.display
+                selected: kpxc.activeTagRow === index && kpxc.page.length === 0
                 iconColor: (Object.prototype.hasOwnProperty.call(kpxc.tagColors, model.display) ? kpxc.tagColors[model.display] : "")
                 onClicked: kpxc.activateTag(index)
                 // Right click: color and removal (tags), removal (saved searches)

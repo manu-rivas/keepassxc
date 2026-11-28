@@ -88,11 +88,26 @@ namespace ModernUI
                             &DatabaseWidget::listModeActivated,
                             &DatabaseWidget::searchModeActivated}) {
             connect(dbWidget, signal, this, [this] {
+                watchRecycleBin();
                 emit databaseChanged();
                 emit listChanged();
                 emitCurrentChanged();
             });
         }
+        // The Classic unlock opens on a search for expiring entries (when that setting is on). Here the
+        // database opens on all entries, with a notice that leads to that search.
+        connect(dbWidget, &DatabaseWidget::databaseUnlocked, this, [this] {
+            QTimer::singleShot(0, this, &QuickBridge::expiringAfterUnlock);
+        });
+        connect(dbWidget, &DatabaseWidget::databaseLocked, this, [this] {
+            dismissExpiring();
+            dismissRecycled();
+        });
+        m_recycledTimer = new QTimer(this);
+        m_recycledTimer->setSingleShot(true);
+        m_recycledTimer->setInterval(8000);
+        connect(m_recycledTimer, &QTimer::timeout, this, &QuickBridge::dismissRecycled);
+        watchRecycleBin();
         // A lock request closes pages and menus right away. The editors stay until the database really
         // locks, since the user may still cancel the lock from a Classic prompt. The Classic
         // DatabaseWidget::lock() does not know the Qt Quick editors and would drop their unsaved changes
@@ -178,6 +193,143 @@ namespace ModernUI
     bool QuickBridge::allEntriesActive() const
     {
         return m_dbWidget && m_dbWidget->isSearchActive() && m_dbWidget->getCurrentSearch() == QLatin1String("*");
+    }
+
+    int QuickBridge::activeTagRow() const
+    {
+        auto model = tagModel();
+        if (!model || !m_dbWidget || !m_dbWidget->isSearchActive()) {
+            return -1;
+        }
+        const auto search = m_dbWidget->getCurrentSearch();
+        for (int row = 0; row < model->rowCount(); ++row) {
+            if (model->index(row, 0).data(Qt::UserRole).toString() == search) {
+                return row;
+            }
+        }
+        return -1;
+    }
+
+    int QuickBridge::expiringCount() const
+    {
+        return m_expiringCount;
+    }
+
+    void QuickBridge::expiringAfterUnlock()
+    {
+        if (!m_dbWidget || m_dbWidget->isLocked() || !m_dbWidget->isSearchActive()
+            || !config()->get(Config::GUI_ShowExpiredEntriesOnDatabaseUnlock).toBool()) {
+            return;
+        }
+        const auto search = m_dbWidget->getCurrentSearch();
+        if (!search.startsWith(QLatin1String("is:expired-"))) {
+            return;
+        }
+        m_expiringSearch = search;
+        m_expiringCount = m_entryModel->rowCount();
+        emit expiringChanged();
+        showAllEntries();
+    }
+
+    void QuickBridge::showExpiring()
+    {
+        const auto search = m_expiringSearch;
+        dismissExpiring();
+        if (m_dbWidget && !m_dbWidget->isLocked() && !search.isEmpty()) {
+            closePage();
+            emit m_dbWidget->requestSearch(search);
+        }
+    }
+
+    void QuickBridge::dismissExpiring()
+    {
+        m_expiringSearch.clear();
+        if (m_expiringCount != 0) {
+            m_expiringCount = 0;
+            emit expiringChanged();
+        }
+    }
+
+    // Deleting an entry moves it to the recycle bin (when the database has one): for a few seconds it can
+    // be put back where it was with one click. Entry::previousParentGroup() remembers that place.
+    void QuickBridge::watchRecycleBin()
+    {
+        auto db = m_dbWidget && !m_dbWidget->isLocked() ? m_dbWidget->database() : QSharedPointer<Database>();
+        Group* bin = db && db->metadata()->recycleBinEnabled() ? db->metadata()->recycleBin() : nullptr;
+        if (bin == m_recycleBin) {
+            m_recycleBinSeen = m_recycleBinSeen || !db.isNull();
+            return;
+        }
+        if (m_recycleBin) {
+            disconnect(m_recycleBin, &Group::entryAdded, this, &QuickBridge::entryRecycled);
+        }
+        const bool justCreated = m_recycleBinSeen && !m_recycleBin && bin;
+        m_recycleBin = bin;
+        m_recycleBinSeen = !db.isNull();
+        if (bin) {
+            connect(bin, &Group::entryAdded, this, &QuickBridge::entryRecycled);
+            if (justCreated) {
+                // The bin is created by the first deletion, with that entry already in it
+                for (auto entry : bin->entries()) {
+                    entryRecycled(entry);
+                }
+            }
+        }
+    }
+
+    void QuickBridge::entryRecycled(Entry* entry)
+    {
+        if (!entry || !m_recycleBin || !entry->previousParentGroup() || entry->previousParentGroup() == m_recycleBin) {
+            return;
+        }
+        if (!m_recycledTimer->isActive()) {
+            m_recycled.clear();
+        }
+        m_recycled << entry;
+        m_recycledTimer->start();
+        emit recycledChanged();
+    }
+
+    int QuickBridge::recycledCount() const
+    {
+        int count = 0;
+        for (const auto& entry : m_recycled) {
+            count += entry && m_recycleBin && entry->group() == m_recycleBin;
+        }
+        return count;
+    }
+
+    void QuickBridge::undoRecycle()
+    {
+        const auto entries = m_recycled;
+        dismissRecycled();
+        if (!m_dbWidget || m_dbWidget->isLocked() || !m_recycleBin) {
+            return;
+        }
+        Entry* last = nullptr;
+        for (const auto& entry : entries) {
+            // Still in the bin, and its former group still exists outside of it
+            auto home = entry ? entry->previousParentGroup() : nullptr;
+            if (entry && entry->group() == m_recycleBin && home && home != m_recycleBin
+                && home->database() == m_recycleBin->database() && !m_recycleBin->findGroupByUuid(home->uuid())) {
+                entry->setGroup(home);
+                last = entry;
+            }
+        }
+        if (last && m_entryView) {
+            m_entryView->setCurrentEntry(last);
+        }
+    }
+
+    void QuickBridge::dismissRecycled()
+    {
+        if (m_recycledTimer) {
+            m_recycledTimer->stop();
+        }
+        if (!m_recycled.isEmpty()) {
+            m_recycled.clear();
+            emit recycledChanged();
+        }
     }
 
     // The group of an index handed in by QML. GroupModel::groupFromIndex() trusts the index blindly (it is
