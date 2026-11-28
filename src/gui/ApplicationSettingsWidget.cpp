@@ -30,6 +30,7 @@
 
 #include "autotype/AutoType.h"
 #include "core/Translator.h"
+#include "gui-modernui/InterfaceMode.h"
 #include "gui-modernui/InterfaceModeComboBox.h"
 #include "gui/GuiTools.h"
 #include "gui/Icons.h"
@@ -303,8 +304,14 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         const int row = m_generalUi->gridLayout_3->rowCount();
         m_generalUi->gridLayout_3->addWidget(label, row, 0);
         m_generalUi->gridLayout_3->addWidget(m_interfaceModeComboBox, row, 1);
-        m_generalUi->gridLayout_3->addWidget(new QLabel(tr("(restart program to activate)"), m_generalWidget), row, 2);
+        auto restartLabel = new QLabel(tr("(restart program to activate)"), m_generalWidget);
+        m_generalUi->gridLayout_3->addWidget(restartLabel, row, 2);
         setTabOrder(m_generalUi->fontSizeComboBox, m_interfaceModeComboBox);
+        // Nothing to choose in builds without the Modern UI
+        const bool available = ModernUI::isModernAvailable();
+        label->setVisible(available);
+        m_interfaceModeComboBox->setVisible(available);
+        restartLabel->setVisible(available);
     }
 
 #ifdef Q_OS_MACOS

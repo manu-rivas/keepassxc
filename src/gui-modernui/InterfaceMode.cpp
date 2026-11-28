@@ -30,7 +30,8 @@ namespace ModernUI
 
         const QString ClassicValue = QStringLiteral("classic");
         const QString ModernValue = QStringLiteral("modern");
-        const QString ModernQuickValue = QStringLiteral("modern-quick");
+        // Value stored by earlier builds that had a separate Qt Quick mode; read as "modern"
+        const QString LegacyModernQuickValue = QStringLiteral("modern-quick");
 
         void setStartupPending(bool pending)
         {
@@ -46,12 +47,12 @@ namespace ModernUI
 
     bool isModern(InterfaceMode mode)
     {
-        return mode == InterfaceMode::Modern || mode == InterfaceMode::ModernQuick;
+        return mode == InterfaceMode::Modern;
     }
 
-    bool isQuickAvailable()
+    bool isModernAvailable()
     {
-#ifdef KPXC_FEATURE_MODERNUI_QUICK
+#ifdef KPXC_FEATURE_MODERNUI
         return true;
 #else
         return false;
@@ -63,8 +64,6 @@ namespace ModernUI
         switch (mode) {
         case InterfaceMode::Modern:
             return ModernValue;
-        case InterfaceMode::ModernQuick:
-            return ModernQuickValue;
         case InterfaceMode::Classic:
             break;
         }
@@ -77,12 +76,9 @@ namespace ModernUI
         if (normalized == ClassicValue) {
             return InterfaceMode::Classic;
         }
-        if (normalized == ModernValue) {
+        // Not valid in builds without the Modern UI (a stored value then falls back to Classic)
+        if ((normalized == ModernValue || normalized == LegacyModernQuickValue) && isModernAvailable()) {
             return InterfaceMode::Modern;
-        }
-        // Not valid in builds without the Qt Quick renderer (a stored value then falls back to Classic)
-        if (normalized == ModernQuickValue && isQuickAvailable()) {
-            return InterfaceMode::ModernQuick;
         }
         return std::nullopt;
     }
@@ -114,12 +110,11 @@ namespace ModernUI
             const auto mode = fromString(overrideValue);
             if (!mode) {
                 if (error) {
-                    *error =
-                        isQuickAvailable()
-                            ? QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"%2\", \"%3\" and \"%4\".")
-                                  .arg(overrideValue, ClassicValue, ModernValue, ModernQuickValue)
-                            : QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"%2\" and \"%3\".")
-                                  .arg(overrideValue, ClassicValue, ModernValue);
+                    *error = isModernAvailable()
+                                 ? QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"%2\" and \"%3\".")
+                                       .arg(overrideValue, ClassicValue, ModernValue)
+                                 : QObject::tr("Invalid value for --ui: \"%1\". This build only includes \"%2\".")
+                                       .arg(overrideValue, ClassicValue);
                 }
                 return false;
             }

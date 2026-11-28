@@ -36,8 +36,11 @@
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
+#include "config-keepassx.h" // Modern UI: KPXC_FEATURE_MODERNUI
+#ifdef KPXC_FEATURE_MODERNUI
 #include "gui-modernui/InterfaceMode.h"
 #include "gui-modernui/views/DatabaseView.h"
+#endif
 #include "gui/Clipboard.h"
 #include "gui/CloneDialog.h"
 #include "gui/DatabaseOpenDialog.h"
@@ -226,10 +229,12 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     connect(config(), &Config::changed, this, &DatabaseWidget::onConfigChanged);
     // clang-format on
 
-    // Modern UI: present the view page with the Modern three-column layout
+#ifdef KPXC_FEATURE_MODERNUI
+    // Modern UI: present the view page with the Qt Quick interface
     if (ModernUI::isModern(ModernUI::currentMode())) {
         ModernUI::DatabaseView::install(this, hbox, m_mainSplitter, m_groupView, m_tagView, m_entryView);
     }
+#endif
 
     connectDatabaseSignals();
 

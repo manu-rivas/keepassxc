@@ -100,8 +100,8 @@ int main(int argc, char** argv)
     // Modern UI: per-launch interface override, never persisted
     QCommandLineOption interfaceOption(
         "ui",
-        QObject::tr("interface style for this launch only: classic, modern or modern-quick (Qt Quick builds)"),
-        "classic|modern|modern-quick");
+        QObject::tr("interface style for this launch only: classic or modern"),
+        "classic|modern");
 
     QCommandLineOption helpOption = parser.addHelpOption();
     QCommandLineOption versionOption = parser.addVersionOption();
@@ -133,8 +133,9 @@ int main(int argc, char** argv)
 
     // Reject an invalid --ui value before doing anything else
     if (parser.isSet(interfaceOption) && !ModernUI::fromString(parser.value(interfaceOption))) {
-        qCritical() << QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"classic\", \"modern\" and, "
-                                   "in Qt Quick builds, \"modern-quick\".")
+        qCritical() << (ModernUI::isModernAvailable()
+                            ? QObject::tr("Invalid value for --ui: \"%1\". Valid values are \"classic\" and \"modern\".")
+                            : QObject::tr("Invalid value for --ui: \"%1\". This build only includes \"classic\"."))
                            .arg(parser.value(interfaceOption))
                            .toUtf8()
                            .constData();

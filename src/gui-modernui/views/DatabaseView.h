@@ -23,29 +23,21 @@
 #include <QWidget>
 
 class DatabaseWidget;
-class Entry;
 class EntryView;
-class Group;
 class GroupView;
 class QBoxLayout;
-class QSplitter;
-class QStackedWidget;
 class TagView;
 
 namespace ModernUI
 {
-    class CopyToast;
-    class EntryDetailsPanel;
-    class EntryEditorPanel;
-    class EntryListPanel;
     class QuickDatabaseView;
-    class Sidebar;
 
     /**
-     * Modern UI three-column presentation of a database (sidebar | entries | details).
+     * Modern UI presentation of a database: hosts the Qt Quick view (sidebar | entries | details).
      *
-     * Installed into DatabaseWidget's existing view page; the DatabaseWidget keeps
-     * owning the database, lock lifecycle, models, actions and integrations.
+     * Installed into DatabaseWidget's existing view page; the DatabaseWidget keeps owning the database, lock
+     * lifecycle, models, actions and integrations. The standard pages that remain reachable (unlock screen,
+     * "More options" of the editors) get the Modern style sheet.
      */
     class DatabaseView : public QWidget
     {
@@ -54,8 +46,9 @@ namespace ModernUI
     public:
         /**
          * Single integration point, called from the DatabaseWidget constructor in Modern mode.
-         * Hides the Classic splitter (whose EntryView stays alive as the source of model,
-         * selection and sort state) and adds the Modern view to the same page layout.
+         * Hides the Classic splitter (whose views stay alive as the source of models, selection and sort
+         * state) and adds the Modern view to the same page layout. When the Qt Quick scene cannot be loaded
+         * nothing is changed and the Classic view stays (returns nullptr).
          */
         static DatabaseView* install(DatabaseWidget* dbWidget,
                                      QBoxLayout* pageLayout,
@@ -64,41 +57,32 @@ namespace ModernUI
                                      TagView* tagView,
                                      EntryView* entryView);
 
-        void openEditor(Entry* entry);
-        void openCreator(Group* parent);
-        EntryEditorPanel* editor() const;
-        // Qt Quick rendering of the columns ("modern-quick" mode), or nullptr when the Widgets columns are used
         QuickDatabaseView* quickView() const;
+
+        // The Qt Quick entry or group editor of dbWidget is open / has unsaved changes. DatabaseWidget asks
+        // these where it asks its own edit widgets (lock confirmation, reload), so the Qt Quick editors get
+        // the same protection against silently losing edits.
+        static bool isEditing(const DatabaseWidget* dbWidget);
+        static bool isEditModified(const DatabaseWidget* dbWidget);
 
     protected:
         void changeEvent(QEvent* event) override;
 
     private:
-        DatabaseView(DatabaseWidget* dbWidget, GroupView* groupView, TagView* tagView, EntryView* entryView);
+        DatabaseView(DatabaseWidget* dbWidget, QuickDatabaseView* quickView, EntryView* entryView);
         void applyTheme();
         void interceptClassicEditor();
-        void showEditor(EntryEditorPanel* editor);
-        void closeEditor(Entry* select);
-        void onSelectionChanged();
-        void openClassicEditor(Entry* entry);
+        bool interceptClassicGroupEditor();
 
         QPointer<QWidget> m_unlockWidget;
         QList<QPointer<QWidget>> m_secondaryPages;
 
-        QSplitter* m_splitter;
-        Sidebar* m_sidebar;
-        EntryListPanel* m_entryList;
-        EntryDetailsPanel* m_details;
-        QStackedWidget* m_detailsStack;
-        CopyToast* m_copyToast;
-        QuickDatabaseView* m_quickView = nullptr;
-        QPointer<EntryEditorPanel> m_editor;
+        QuickDatabaseView* m_quickView;
         QPointer<DatabaseWidget> m_dbWidget;
         QPointer<EntryView> m_entryView;
+        // "More options" in the Qt Quick editors: let the standard editor open once
         bool m_allowClassicEditor = false;
-        // "Advanced" in the Qt Quick group editor: let the standard group editor open once
         bool m_allowClassicGroupEditor = false;
-        bool interceptClassicGroupEditor();
         int m_appliedDark = -1; // appearance key: revision << 1 | dark
         bool m_applyingTheme = false;
     };

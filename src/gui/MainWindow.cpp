@@ -41,8 +41,10 @@
 #include "core/InactivityTimer.h"
 #include "core/Resources.h"
 #include "core/Tools.h"
+#ifdef KPXC_FEATURE_MODERNUI
 #include "gui-modernui/InterfaceMode.h"
 #include "gui-modernui/views/MainWindowChrome.h"
+#endif
 #include "gui/AboutDialog.h"
 #include "gui/ActionCollection.h"
 #include "gui/Icons.h"
@@ -1175,13 +1177,15 @@ void MainWindow::switchToDatabases()
 
 void MainWindow::switchToSettings(bool enabled)
 {
-    // Modern UI (fork addition): the Qt Quick renderer opens its own settings page
+#ifdef KPXC_FEATURE_MODERNUI
+    // Modern UI (fork addition): the Modern UI opens its own settings page
     if (enabled && ModernUI::MainWindowChrome::openPage(this, QStringLiteral("settings"))) {
         m_ui->actionSettings->blockSignals(true);
         m_ui->actionSettings->setChecked(false);
         m_ui->actionSettings->blockSignals(false);
         return;
     }
+#endif
     if (enabled) {
         m_ui->settingsWidget->loadSettings();
         m_ui->stackedWidget->setCurrentIndex(SettingsScreen);
@@ -1193,13 +1197,15 @@ void MainWindow::switchToSettings(bool enabled)
 
 void MainWindow::togglePasswordGenerator(bool enabled)
 {
-    // Modern UI (fork addition): the Qt Quick renderer opens its own generator window
+#ifdef KPXC_FEATURE_MODERNUI
+    // Modern UI (fork addition): the Modern UI opens its own generator window
     if (enabled && ModernUI::MainWindowChrome::openPage(this, QStringLiteral("passwordGenerator"))) {
         m_ui->actionPasswordGenerator->blockSignals(true);
         m_ui->actionPasswordGenerator->setChecked(false);
         m_ui->actionPasswordGenerator->blockSignals(false);
         return;
     }
+#endif
     if (enabled) {
         m_ui->passwordGeneratorWidget->loadSettings();
         m_ui->passwordGeneratorWidget->regeneratePassword();
@@ -1702,10 +1708,12 @@ void MainWindow::applySettingsChanges()
 
     kpxcApp->applyFontSize();
 
-    // Modern UI: Modern toolbar and tab bar presentation
+#ifdef KPXC_FEATURE_MODERNUI
+    // Modern UI: Qt Quick top bar in place of the toolbar and tab bar
     if (ModernUI::isModern(ModernUI::currentMode())) {
         ModernUI::MainWindowChrome::apply(m_ui->toolBar, m_ui->tabWidget);
     }
+#endif
 }
 
 void MainWindow::setAllowScreenCapture(bool state)

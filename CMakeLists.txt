@@ -65,8 +65,8 @@ endif()
 option(KPXC_FEATURE_NETWORK "Include code that reaches out to external networks (e.g. downloading icons)" ON)
 option(KPXC_FEATURE_UPDATES "Include automatic update checks; disable for managed distributions" ON)
 option(KPXC_FEATURE_DOCS "Build offline documentation; requires asciidoctor tool" ON)
-# Modern UI (fork addition): experimental Qt Quick renderer for the Modern UI; adds Qt Qml/Quick/QuickWidgets
-option(KPXC_FEATURE_MODERNUI_QUICK "Experimental Qt Quick renderer for the Modern UI (requires Qt Quick)" OFF)
+# Modern UI (fork addition): optional Qt Quick interface (Settings > General > Interface style); adds Qt Qml/Quick
+option(KPXC_FEATURE_MODERNUI "Modern UI, an optional Qt Quick interface (requires Qt Quick 6.5)" ON)
 
 # Reconcile update feature with overall network feature
 if(NOT KPXC_FEATURE_NETWORK AND KPXC_FEATURE_UPDATES)
@@ -88,7 +88,7 @@ endif()
 add_feature_info("Networking" KPXC_FEATURE_NETWORK "Code that can reach out to external networks is included (e.g. downloading icons)")
 add_feature_info("Update Checks" KPXC_FEATURE_UPDATES "Periodic update checks can be performed")
 add_feature_info("Documentation" KPXC_FEATURE_DOCS "Offline documentation")
-add_feature_info("Modern UI Qt Quick" KPXC_FEATURE_MODERNUI_QUICK "Experimental Qt Quick renderer for the Modern UI")
+add_feature_info("Modern UI" KPXC_FEATURE_MODERNUI "Optional Qt Quick interface")
 
 # VCPKG features (must come before project())
 if(WITH_BUILD_QT)
@@ -458,11 +458,11 @@ else()
     find_package(Qt6 COMPONENTS ${QT_COMPONENTS} REQUIRED)
 endif()
 
-# Modern UI (fork addition): Qt Quick renderer dependencies (only when enabled)
-if(KPXC_FEATURE_MODERNUI_QUICK)
+# Modern UI (fork addition): Qt Quick dependencies (only when enabled)
+if(KPXC_FEATURE_MODERNUI)
     find_package(Qt6 COMPONENTS Qml Quick QuickControls2 QuickWidgets REQUIRED)
     if(Qt6Quick_VERSION VERSION_LESS "6.5")
-        message(FATAL_ERROR "KPXC_FEATURE_MODERNUI_QUICK requires Qt 6.5 or higher")
+        message(FATAL_ERROR "KPXC_FEATURE_MODERNUI requires Qt Quick 6.5 or higher")
     endif()
 endif()
 

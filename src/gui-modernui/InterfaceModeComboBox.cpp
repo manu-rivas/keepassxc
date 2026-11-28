@@ -31,9 +31,8 @@ namespace ModernUI
         setAccessibleName(tr("Interface style selection"));
 
         addItem(tr("Classic"), toString(InterfaceMode::Classic));
-        addItem(tr("Modern (preview)"), toString(InterfaceMode::Modern));
-        if (isQuickAvailable()) {
-            addItem(tr("Modern, Qt Quick (experimental)"), toString(InterfaceMode::ModernQuick));
+        if (isModernAvailable()) {
+            addItem(tr("Modern (preview)"), toString(InterfaceMode::Modern));
         }
     }
 

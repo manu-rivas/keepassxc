@@ -214,7 +214,7 @@ set(gui_SOURCES
         ../share/icons/icons.qrc
         ../share/wizard/wizard.qrc)
 
-# Modern UI: optional presentation layer
+# Modern UI: optional Qt Quick interface
 include(gui-modernui/modernui.cmake)
 
 if(APPLE)

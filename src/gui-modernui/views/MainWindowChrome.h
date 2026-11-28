@@ -26,21 +26,17 @@ class QWidget;
 namespace ModernUI
 {
     /**
-     * Modern presentation of the existing MainWindow toolbar and database tab bar.
-     *
-     * The toolbar keeps its QActions and the existing SearchWidget (search
-     * clearing timers, Cmd+F, search options are unchanged). Secondary actions
-     * are only removed from the toolbar; they stay in the menus with their
-     * keyboard shortcuts. Safe to call repeatedly (MainWindow re-applies its
-     * toolbar settings when preferences change).
+     * Modern presentation of the existing MainWindow toolbar and database tab bar: a Qt Quick top bar
+     * (QuickChrome) driving the same QActions and the existing SearchWidget (search clearing timers, Cmd+F,
+     * search options are unchanged). The actions stay in the menus with their keyboard shortcuts. Safe to
+     * call repeatedly (MainWindow re-applies its toolbar settings when preferences change).
      */
     namespace MainWindowChrome
     {
         void apply(QToolBar* toolBar, QTabWidget* tabWidget);
 
-        // Qt Quick renderer: opens its own page for a menu action ("settings", "passwordGenerator") instead of
-        // the standard one. Returns false when the standard page should open (other modes, or settings with no
-        // unlocked database shown in Qt Quick).
+        // Opens the Modern page for a menu action ("settings", "passwordGenerator") instead of the standard one.
+        // Returns false when the standard page should open (Classic mode, or settings with no unlocked database).
         bool openPage(QWidget* mainWindow, const QString& page);
     } // namespace MainWindowChrome
 } // namespace ModernUI

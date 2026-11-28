@@ -46,8 +46,8 @@ function(kpxc_run_macdeployqt_at_install_time)
         # Silences warnings on subsequent re-installations
         -always-overwrite
     )
-    # Modern UI (fork addition): deploy the QML imports used by the optional Qt Quick renderer
-    if(KPXC_FEATURE_MODERNUI_QUICK)
+    # Modern UI (fork addition): deploy the QML imports used by the Modern UI
+    if(KPXC_FEATURE_MODERNUI)
         list(APPEND COMMAND_ARGS "-qmldir=${CMAKE_SOURCE_DIR}/src/gui-modernui/quick/qml")
     endif()
 

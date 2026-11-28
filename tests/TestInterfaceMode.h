@@ -41,7 +41,7 @@ private slots:
     void testCrashGuardRecoversToClassic();
     void testCompletedStartupDoesNotRecover();
     void testStaleGuardClearedInClassic();
-    void testModernQuick();
+    void testLegacyModernQuickValue();
 
 private:
     void reloadConfig();
