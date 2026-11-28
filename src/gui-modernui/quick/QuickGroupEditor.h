@@ -124,6 +124,9 @@ namespace ModernUI
          */
         // Color dialog; returns the picked "#rrggbb", or `current` when cancelled
         Q_INVOKABLE QString pickColor(const QString& current);
+        // Another group with this name next to this one. Allowed (groups are told apart by their id), but
+        // worth a hint.
+        Q_INVOKABLE bool nameTaken(const QString& name) const;
         Q_INVOKABLE bool save(const QVariantMap& form);
         Q_INVOKABLE void cancel();
         // Saves when needed, then opens the standard editor on its KeeShare page

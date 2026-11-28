@@ -129,7 +129,7 @@ Rectangle {
             TextButton {
                 objectName: "modernQuickReportsRefresh"
                 text: qsTr("Refresh")
-                iconName: "reset"
+                iconName: "refresh"
                 pal: view.pal
                 onClicked: view.reports.refresh()
             }

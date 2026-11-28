@@ -674,6 +674,8 @@ Rectangle {
                             // "[PROTECTED]" placeholder; the mask below never contains the value.
                             TextArea {
                                 id: valueInput
+                                cursorDelegate: Item {}
+                                InputCursor { input: valueInput }
                                 objectName: "modernQuickFieldValue"
                                 readonly property bool masked: fieldRow.concealed
                                 width: parent.width
@@ -824,6 +826,8 @@ Rectangle {
                         }
                         TextArea {
                             id: notesInput
+                            cursorDelegate: Item {}
+                            InputCursor { input: notesInput }
                             objectName: "modernQuickEditorNotes"
                             width: parent.width
                             padding: 0

@@ -41,6 +41,9 @@ namespace ModernUI
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(m_quick);
         m_quick->setFocusPolicy(Qt::StrongFocus);
+        // Files dropped on the scene go to the main window, which opens databases (QQuickWidget would
+        // otherwise take the drag and drop it on nothing)
+        m_quick->setAcceptDrops(false);
         m_quick->installEventFilter(this);
         m_quick->setClearColor(QuickDatabaseView::sharedTheme()->main().background);
         connect(QuickDatabaseView::sharedTheme(), &QuickTheme::changed, this, [this] {

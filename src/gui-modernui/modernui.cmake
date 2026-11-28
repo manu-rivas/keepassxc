@@ -20,6 +20,7 @@ if(KPXC_FEATURE_MODERNUI)
             gui-modernui/views/MainWindowChrome.cpp
             gui-modernui/resources/modernui.qrc
             gui-modernui/quick/QuickBridge.cpp
+            gui-modernui/quick/QuickDatabaseStyle.cpp
             gui-modernui/quick/QuickDatabaseView.cpp
             gui-modernui/quick/QuickDisplayText.cpp
             gui-modernui/quick/QuickEntryEditor.cpp
@@ -31,15 +32,24 @@ if(KPXC_FEATURE_MODERNUI)
             gui-modernui/quick/QuickDatabaseSecurity.cpp
             gui-modernui/quick/QuickDatabaseSettings.cpp
             gui-modernui/quick/QuickSettings.cpp
+            gui-modernui/quick/QuickStartScreen.cpp
+            gui-modernui/quick/QuickNewDatabase.cpp
             gui-modernui/quick/QuickContextMenu.cpp
             gui-modernui/quick/QuickPanel.cpp
             gui-modernui/quick/QuickTopBar.cpp
+            gui-modernui/quick/QuickUnlockScreen.cpp
             gui-modernui/quick/QuickImageProvider.cpp
             gui-modernui/quick/QuickInputGuard.cpp
+            gui-modernui/quick/QuickMessageBox.cpp
             gui-modernui/quick/QuickSession.cpp
             gui-modernui/quick/QuickTheme.cpp
+            gui-modernui/quick/SecretInput.cpp
             gui-modernui/quick/QuickThemeEditor.cpp
             gui-modernui/quick/SecretText.cpp
             gui-modernui/quick/qml/modernquick.qrc)
+    if(APPLE)
+        # The title text of the main window is hidden natively when the view reaches under the title bar
+        list(APPEND gui_SOURCES gui-modernui/quick/QuickMacWindow.mm)
+    endif()
     set(modernui_LIBRARIES Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets)
 endif()

@@ -193,7 +193,8 @@ namespace ModernUI
         ThemeColors deriveColors(const QColor& background,
                                  bool sidebarArea,
                                  const ThemeColors& lightBase,
-                                 const ThemeColors& darkBase)
+                                 const ThemeColors& darkBase,
+                                 const Appearance& appearance)
         {
             const bool dark = isDarkColor(background);
             ThemeColors c = dark ? darkBase : lightBase;
@@ -216,7 +217,6 @@ namespace ModernUI
             c.success = ensureContrast(c.success, background, c.textPrimary, 4.5);
             c.cardText = c.textPrimary;
             c.cardTextSecondary = c.textSecondary;
-            const auto& appearance = Appearance::current();
             applyAccent(c, ensureContrast(appearance.accentColor(dark), background, c.textPrimary, 4.5), dark);
             return c;
         }
@@ -238,13 +238,22 @@ namespace ModernUI
         s_previewDark = dark;
     }
 
+    bool Theme::applicationDark()
+    {
+        return applicationIsDark();
+    }
+
     Theme Theme::current()
     {
-        const bool dark = applicationIsDark();
+        return current(Appearance::current(), applicationIsDark());
+    }
+
+    Theme Theme::current(const Appearance& appearance, bool dark)
+    {
         ThemeColors colors = dark ? darkColors() : lightColors();
         // User accent (Appearance panel). A custom accent may be any color: keep links readable.
-        QColor accent = Appearance::current().accentColor(dark);
-        if (Appearance::current().hasCustomAccent()) {
+        QColor accent = appearance.accentColor(dark);
+        if (appearance.hasCustomAccent()) {
             accent = ensureContrast(accent, colors.content, colors.textPrimary, 4.5);
         }
         applyAccent(colors, accent, dark);
@@ -263,21 +272,25 @@ namespace ModernUI
 
     Theme Theme::forPanel(ColorRole role)
     {
-        Theme theme = current();
-        const auto& appearance = Appearance::current();
+        return forPanel(role, Appearance::current(), applicationIsDark());
+    }
+
+    Theme Theme::forPanel(ColorRole role, const Appearance& appearance, bool darkMode)
+    {
+        Theme theme = current(appearance, darkMode);
         const QColor background = appearance.panelColor(role, theme.m_dark);
         if (background.isValid()) {
             ThemeColors light = lightColors();
             ThemeColors dark = darkColors();
-            theme.m_colors = deriveColors(background, role == ColorRole::Sidebar, light, dark);
+            theme.m_colors = deriveColors(background, role == ColorRole::Sidebar, light, dark, appearance);
             theme.m_dark = isDarkColor(background);
         }
         if (role == ColorRole::Details) {
             // Cards: surface color plus text that reads on it
-            const QColor card = appearance.panelColor(ColorRole::Cards, applicationIsDark());
+            const QColor card = appearance.panelColor(ColorRole::Cards, darkMode);
             if (card.isValid()) {
                 auto& c = theme.m_colors;
-                const auto cardColors = deriveColors(card, false, lightColors(), darkColors());
+                const auto cardColors = deriveColors(card, false, lightColors(), darkColors(), appearance);
                 c.surface = card;
                 c.cardText = cardColors.textPrimary;
                 c.cardTextSecondary = cardColors.textSecondary;

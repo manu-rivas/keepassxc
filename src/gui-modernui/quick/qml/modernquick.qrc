@@ -16,6 +16,7 @@
         <file>ModernIcon.qml</file>
         <file>NavItem.qml</file>
         <file>PlainInput.qml</file>
+        <file>InputCursor.qml</file>
         <file>PlainToolTip.qml</file>
         <file>Segmented.qml</file>
         <file>Sidebar.qml</file>
@@ -37,5 +38,10 @@
         <file>TopBar.qml</file>
         <file>GeneratorWindow.qml</file>
         <file>TotpRing.qml</file>
+        <file>UnlockScreen.qml</file>
+        <file>StartScreen.qml</file>
+        <file>MessageDialog.qml</file>
+        <file>DatabaseSwitcher.qml</file>
+        <file>NewDatabase.qml</file>
     </qresource>
 </RCC>

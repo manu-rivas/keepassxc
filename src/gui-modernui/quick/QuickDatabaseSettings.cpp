@@ -30,6 +30,7 @@
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Tools.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/DatabaseIcons.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MessageBox.h"
@@ -166,12 +167,12 @@ namespace ModernUI
         if (!recycleBin && meta->recycleBinEnabled()) {
             auto bin = meta->recycleBin();
             if (bin && !bin->isEmpty()) {
-                auto result = MessageBox::question(m_dbWidget,
-                                                   tr("Delete Recycle Bin"),
-                                                   tr("Do you want to delete the current recycle bin and all its "
-                                                      "contents?\nThis action is not reversible."),
-                                                   MessageBox::Delete | MessageBox::No,
-                                                   MessageBox::No);
+                auto result = QuickMessageBox::question(m_dbWidget,
+                                                        tr("Delete Recycle Bin"),
+                                                        tr("Do you want to delete the current recycle bin and all its "
+                                                           "contents?\nThis action is not reversible."),
+                                                        MessageBox::Delete | MessageBox::No,
+                                                        MessageBox::No);
                 if (call.abandoned()) {
                     return {};
                 }
@@ -269,7 +270,7 @@ namespace ModernUI
             }
             if (!entries.isEmpty() || !groups.isEmpty()) {
                 if (decision == MessageBox::NoButton) {
-                    decision = MessageBox::question(
+                    decision = QuickMessageBox::question(
                         m_dbWidget,
                         tr("Confirm Deletion"),
                         tr("At least one of the selected icons is currently in use by at least one entry or group. "
@@ -344,17 +345,17 @@ namespace ModernUI
         }
 
         if (purged == 0) {
-            MessageBox::information(m_dbWidget,
-                                    tr("Custom Icons Are In Use"),
-                                    tr("All custom icons are in use by at least one entry or group."),
-                                    MessageBox::Ok);
+            QuickMessageBox::information(m_dbWidget,
+                                         tr("Custom Icons Are In Use"),
+                                         tr("All custom icons are in use by at least one entry or group."),
+                                         MessageBox::Ok);
             return;
         }
         emit customIconsChanged();
-        MessageBox::information(m_dbWidget,
-                                tr("Purged Unused Icons"),
-                                tr("Purged %n icon(s) from the database.", "", purged),
-                                MessageBox::Ok);
+        QuickMessageBox::information(m_dbWidget,
+                                     tr("Purged Unused Icons"),
+                                     tr("Purged %n icon(s) from the database.", "", purged),
+                                     MessageBox::Ok);
         if (call.abandoned()) {
             return;
         }

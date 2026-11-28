@@ -34,18 +34,13 @@ Rectangle {
         anchors.bottomMargin: 12
         spacing: 2
 
-        // Database header with lock action
+        // The database on screen: switching, opening and closing databases, and its lock
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Text {
-                textFormat: Text.PlainText
+            spacing: 2
+            DatabaseSwitcher {
                 Layout.fillWidth: true
-                text: kpxc.databaseName
-                font: theme.titleFont
-                color: sidebar.pal.textPrimary
-                elide: Text.ElideRight
-                Accessible.name: qsTr("Database name")
+                pal: sidebar.pal
             }
             IconButton {
                 objectName: "modernQuickLock"
@@ -55,14 +50,23 @@ Rectangle {
                 onClicked: kpxc.lock()
             }
         }
-        Item { implicitHeight: 10 }
+        Item { implicitHeight: 8 }
 
         NavItem {
             Layout.fillWidth: true
             iconName: "layers"
+            objectName: "modernQuickSidebarAll"
             text: qsTr("All Entries")
             selected: kpxc.allEntriesActive && kpxc.page.length === 0
             onClicked: kpxc.showAllEntries()
+        }
+        NavItem {
+            Layout.fillWidth: true
+            iconName: "star"
+            objectName: "modernQuickSidebarFavorites"
+            text: qsTr("Favorites")
+            selected: kpxc.favoritesActive && kpxc.page.length === 0
+            onClicked: kpxc.showFavorites()
         }
         NavItem {
             Layout.fillWidth: true
@@ -85,10 +89,47 @@ Rectangle {
             }
         }
 
+        // The root group: every database has exactly one, and all groups are inside it. Its groups are the
+        // first level of the tree below; this row is the group itself (the entries that are in no group).
+        NavItem {
+            id: rootRow
+            objectName: "modernQuickRootGroup"
+            Layout.fillWidth: true
+            iconName: "folder"
+            text: kpxc.rootGroupName
+            selected: kpxc.rootGroupSelected && kpxc.page.length === 0
+            onClicked: kpxc.selectRootGroup()
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => kpxc.showGroupContextMenu(kpxc.rootGroupIndex(), point.scenePosition)
+            }
+            // Drop an entry here to take it out of its group
+            DropArea {
+                id: rootDrop
+                anchors.fill: parent
+                keys: ["kpxc-entry"]
+                onDropped: (event) => {
+                    const copy = (event.modifiers & Qt.AltModifier) !== 0
+                    if (kpxc.moveEntryToGroup(event.source.entryRow, kpxc.rootGroupIndex(), copy))
+                        event.accept(copy ? Qt.CopyAction : Qt.MoveAction)
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                visible: rootDrop.containsDrag
+                radius: theme.radiusMd
+                color: Qt.rgba(sidebar.pal.accent.r, sidebar.pal.accent.g, sidebar.pal.accent.b, 0.18)
+                border.width: 1.5
+                border.color: sidebar.pal.accent
+            }
+        }
+
         // Groups: the existing GroupModel and its selection model (selecting here selects in Classic too)
         TreeView {
             id: groups
             objectName: "modernQuickGroups"
+            // The groups inside the root group are the first level
+            function applyRoot() { groups.rootIndex = kpxc.rootGroupIndex() }
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 80
@@ -233,10 +274,16 @@ Rectangle {
             }
             activeFocusOnTab: true
             keyNavigationEnabled: true
-            Component.onCompleted: syncExpansion()
+            Component.onCompleted: {
+                applyRoot()
+                syncExpansion()
+            }
             Connections {
                 target: kpxc.groupModel
-                function onModelReset() { Qt.callLater(groups.syncExpansion) }
+                function onModelReset() {
+                    groups.applyRoot()
+                    Qt.callLater(groups.syncExpansion)
+                }
                 function onRowsInserted() { Qt.callLater(groups.syncExpansion) }
             }
         }
@@ -283,6 +330,13 @@ Rectangle {
             color: sidebar.pal.border
         }
         Item { implicitHeight: 4 }
+        NavItem {
+            Layout.fillWidth: true
+            iconName: "dice"
+            objectName: "modernQuickSidebarGenerator"
+            text: qsTr("Password Generator")
+            onClicked: chrome.openGenerator()
+        }
         NavItem {
             Layout.fillWidth: true
             iconName: "gear"

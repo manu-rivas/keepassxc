@@ -18,10 +18,10 @@
 #ifndef KEEPASSXC_MODERNUI_THEME_H
 #define KEEPASSXC_MODERNUI_THEME_H
 
-#include <optional>
 #include <QColor>
 #include <QFont>
 #include <QString>
+#include <optional>
 
 #include "gui-modernui/theme/Appearance.h"
 
@@ -112,6 +112,12 @@ namespace ModernUI
     public:
         // Theme matching the current application appearance (light/dark).
         static Theme current();
+        /// The theme of a given appearance in light or dark, whatever the application uses right now
+        /// (a database can carry its own style, see QuickDatabaseStyle.h)
+        static Theme current(const Appearance& appearance, bool dark);
+        static Theme forPanel(ColorRole role, const Appearance& appearance, bool dark);
+        /// Light or dark as the application is (or is about to be, see setPreviewDark)
+        static bool applicationDark();
         /// Light or dark as it is about to be, ahead of Application::applyTheme(). That call restyles every
         /// widget of the application and blocks for a moment; with this the Qt Quick scene is repainted in the
         /// new theme first, so the switch is visible at once. Cleared (nullopt) when the application caught up.

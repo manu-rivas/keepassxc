@@ -20,25 +20,28 @@
 #include "QuickDisplayText.h"
 #include "QuickSession.h"
 
+#include "QuickPasswordGenerator.h"
 #include "core/EntryPlaceholders.h"
 #include "core/Tools.h"
-#include "QuickPasswordGenerator.h"
 
 #include <QAction>
 #include <QColorDialog>
 #include <QCoreApplication>
+#include <QCursor>
+#include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
-#include <QCursor>
-#include <QItemSelectionModel>
 #include <QMimeData>
+#include <QRegularExpression>
 #include <QScopedPointer>
+#include <QSortFilterProxyModel>
 #include <QTimer>
 
 #include "QuickEntryEditor.h"
 #include "QuickEntryModel.h"
 #include "QuickThemeEditor.h"
+#include "QuickTopBar.h"
 #include "core/Clock.h"
 #include "core/Config.h"
 #include "core/Entry.h"
@@ -46,10 +49,12 @@
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Totp.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
+#include "gui/entry/EntryModel.h"
 #include "gui/entry/EntryView.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
@@ -80,6 +85,34 @@ namespace ModernUI
         connect(m_entryModel, &QAbstractItemModel::modelReset, this, &QuickBridge::emitCurrentChanged);
         connect(m_entryModel, &QAbstractItemModel::layoutChanged, this, &QuickBridge::emitCurrentChanged);
         connect(m_entryModel, &QAbstractItemModel::dataChanged, this, &QuickBridge::emitCurrentChanged);
+        connect(entryView->header(), &QHeaderView::sortIndicatorChanged, this, &QuickBridge::sortChanged);
+
+        // A selected group lists the entries of its subgroups too. The standard view only ever shows a
+        // group's own entries, and shows them again whenever it reloads the list, so the wider list is put
+        // back after each of those reloads (queued: never from inside the model's own reset).
+        auto relist = [this] {
+            if (m_listingSubgroups || m_subgroupsPending) {
+                return;
+            }
+            m_subgroupsPending = true;
+            QTimer::singleShot(0, this, [this] {
+                m_subgroupsPending = false;
+                listSubgroups();
+            });
+        };
+        connect(m_entryModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
+            if (!m_listingSubgroups && !m_resetSeen) {
+                // The selection the standard view is about to drop
+                m_currentBeforeReset = currentEntry();
+                m_resetSeen = true;
+            }
+        });
+        connect(m_entryModel, &QAbstractItemModel::modelReset, this, relist);
+        connect(this, &QuickBridge::databaseChanged, this, relist);
+        connect(this, &QuickBridge::sortChanged, this, relist);
+        connect(QuickChrome::shared(), &QuickChrome::includeSubgroupsChanged, this, relist);
+        // Not while an entry is being edited (the list is left alone under the editor): right after
+        connect(this, &QuickBridge::editorChanged, this, relist);
 
         for (auto signal : {&DatabaseWidget::databaseModified,
                             &DatabaseWidget::databaseUnlocked,
@@ -356,8 +389,8 @@ namespace ModernUI
             return {};
         }
         // The icon's state is part of the id, so a changed icon is a new image (Qt Quick caches by id)
-        const auto state = group->iconUuid().isNull() ? QString::number(group->iconNumber())
-                                                      : Tools::uuidToHex(group->iconUuid());
+        const auto state =
+            group->iconUuid().isNull() ? QString::number(group->iconNumber()) : Tools::uuidToHex(group->iconUuid());
         return QStringLiteral("group/%1/%2/%3%4")
             .arg(QString::number(m_imageKey), group->uuidToHex(), state, group->isExpired() ? "x" : "");
     }
@@ -455,12 +488,134 @@ namespace ModernUI
         return -1;
     }
 
+    // What the list shows for the selected group: its entries and, when it has subgroups, theirs.
+    // Empty when the list is to be left as the standard view has it:
+    // - during a search, on the root group (that would be "All Entries") and with the option off;
+    // - without a sort order: the order is then the group's own, and "move up/down" works on it.
+    QList<Entry*> QuickBridge::listedEntries() const
+    {
+        if (!m_dbWidget || !m_entryView || m_dbWidget->isLocked() || !m_dbWidget->database()
+            || m_dbWidget->isSearchActive() || !m_entryView->isSorted() || !QuickChrome::shared()->includeSubgroups()) {
+            return {};
+        }
+        auto group = m_dbWidget->currentGroup();
+        if (!group || group == m_dbWidget->database()->rootGroup() || group->children().isEmpty()) {
+            return {};
+        }
+        return group->entriesRecursive();
+    }
+
+    void QuickBridge::listSubgroups()
+    {
+        if (m_listingSubgroups || !m_entryView || !m_dbWidget || m_editor) {
+            return;
+        }
+        const bool resetSeen = m_resetSeen;
+        m_resetSeen = false;
+        auto proxy = qobject_cast<QSortFilterProxyModel*>(m_entryView->model());
+        auto model = proxy ? qobject_cast<EntryModel*>(proxy->sourceModel()) : nullptr;
+        if (!model) {
+            return;
+        }
+        auto group = m_dbWidget->currentGroup();
+        const auto wanted = listedEntries();
+
+        QSet<const Entry*> shown;
+        for (int row = 0; row < m_entryModel->rowCount(); ++row) {
+            shown.insert(m_entryModel->entryAt(row));
+        }
+        QSet<const Entry*> wantedSet;
+        for (auto entry : wanted) {
+            wantedSet.insert(entry);
+        }
+
+        if (wanted.isEmpty()) {
+            // Back to the group's own entries, when the wider list is still there (the option was turned
+            // off, the sort order removed)
+            if (m_subgroupsOf && m_subgroupsOf == group && !m_dbWidget->isSearchActive()) {
+                m_listingSubgroups = true;
+                m_entryView->displayGroup(group);
+                m_listingSubgroups = false;
+            }
+            m_subgroupsOf = nullptr;
+            m_entryModel->setListedGroup(nullptr);
+            return;
+        }
+        if (shown == wantedSet) {
+            m_subgroupsOf = group;
+            m_entryModel->setListedGroup(group);
+            return;
+        }
+
+        // The same group as before: the selection stays where it was
+        const bool sameGroup = m_subgroupsOf == group;
+        QPointer<Entry> keep;
+        if (sameGroup) {
+            keep = resetSeen ? m_currentBeforeReset.data() : currentEntry();
+            // One entry more than before: it was just created or moved here, and is the one to show
+            const auto added = wantedSet - shown;
+            if (added.size() == 1) {
+                for (auto entry : wanted) {
+                    if (entry == *added.constBegin()) {
+                        keep = entry;
+                    }
+                }
+            }
+        }
+        m_listingSubgroups = true;
+        // The standard model lists any set of entries (it is how it shows search results) and follows
+        // their changes
+        model->setEntries(wanted);
+        m_subgroupsOf = group;
+        m_entryModel->setListedGroup(group);
+        if (keep && wantedSet.contains(keep.data())) {
+            m_entryView->setCurrentEntry(keep);
+        } else {
+            m_entryView->setFirstEntryActive();
+        }
+        m_listingSubgroups = false;
+        emit listChanged();
+        emitCurrentChanged();
+    }
+
+    QModelIndex QuickBridge::rootGroupIndex() const
+    {
+        auto model = groupModel();
+        return model && model->rowCount() > 0 ? model->index(0, 0) : QModelIndex();
+    }
+
+    QString QuickBridge::rootGroupName() const
+    {
+        return rootGroupIndex().data(Qt::DisplayRole).toString();
+    }
+
+    bool QuickBridge::rootGroupSelected() const
+    {
+        if (!m_dbWidget || m_dbWidget->isSearchActive() || !m_dbWidget->database()) {
+            return false;
+        }
+        return m_dbWidget->currentGroup() && m_dbWidget->currentGroup() == m_dbWidget->database()->rootGroup();
+    }
+
+    void QuickBridge::selectRootGroup()
+    {
+        closePage();
+        const auto index = rootGroupIndex();
+        if (m_groupView && index.isValid()) {
+            // As a click on the row of the Classic tree
+            m_groupView->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+        }
+    }
+
     QString QuickBridge::listTitle() const
     {
         if (!m_dbWidget) {
             return {};
         }
         if (m_dbWidget->isSearchActive()) {
+            if (favoritesActive()) {
+                return tr("Favorites");
+            }
             return m_dbWidget->getCurrentSearch() == QLatin1String("*") ? tr("All Entries") : tr("Search Results");
         }
         auto group = m_dbWidget->currentGroup();
@@ -543,7 +698,107 @@ namespace ModernUI
     QStringList QuickBridge::entryTags() const
     {
         auto entry = currentEntry();
-        return entry ? entry->tagList() : QStringList();
+        auto tags = entry ? entry->tagList() : QStringList();
+        tags.removeAll(favoriteTag());
+        return tags;
+    }
+
+    QString QuickBridge::favoriteTag()
+    {
+        return QStringLiteral("Favorite");
+    }
+
+    namespace
+    {
+        // The search TagModel runs for a tag
+        QString favoriteSearch()
+        {
+            return QStringLiteral("tag:\"%1\"").arg(QuickBridge::favoriteTag());
+        }
+
+        const QList<QPair<QString, int>>& sortColumns()
+        {
+            static const QList<QPair<QString, int>> columns = {{QStringLiteral("title"), EntryModel::Title},
+                                                               {QStringLiteral("username"), EntryModel::Username},
+                                                               {QStringLiteral("group"), EntryModel::ParentGroup},
+                                                               {QStringLiteral("modified"), EntryModel::Modified},
+                                                               {QStringLiteral("created"), EntryModel::Created}};
+            return columns;
+        }
+    } // namespace
+
+    bool QuickBridge::entryFavorite() const
+    {
+        auto entry = currentEntry();
+        return entry && entry->tagList().contains(favoriteTag());
+    }
+
+    void QuickBridge::toggleFavorite()
+    {
+        auto entry = currentEntry();
+        if (!entry || !m_dbWidget || m_dbWidget->isLocked() || m_editor) {
+            return;
+        }
+        // An ordinary edit: it gets a history item and marks the database as modified
+        entry->beginUpdate();
+        if (entry->tagList().contains(favoriteTag())) {
+            entry->removeTag(favoriteTag());
+        } else {
+            entry->addTag(favoriteTag());
+        }
+        entry->endUpdate();
+        emitCurrentChanged();
+    }
+
+    bool QuickBridge::favoritesActive() const
+    {
+        return m_dbWidget && m_dbWidget->isSearchActive() && m_dbWidget->getCurrentSearch() == favoriteSearch();
+    }
+
+    void QuickBridge::showFavorites()
+    {
+        closePage();
+        if (m_dbWidget) {
+            emit m_dbWidget->requestSearch(favoriteSearch());
+        }
+    }
+
+    QString QuickBridge::sortKey() const
+    {
+        if (!m_entryView) {
+            return QStringLiteral("manual");
+        }
+        const int section = m_entryView->header()->sortIndicatorSection();
+        if (section < 0) {
+            return QStringLiteral("manual");
+        }
+        for (const auto& column : sortColumns()) {
+            if (column.second == section) {
+                return column.first;
+            }
+        }
+        return QStringLiteral("other");
+    }
+
+    bool QuickBridge::sortDescending() const
+    {
+        return m_entryView && m_entryView->header()->sortIndicatorSection() >= 0
+               && m_entryView->header()->sortIndicatorOrder() == Qt::DescendingOrder;
+    }
+
+    void QuickBridge::setSort(const QString& key, bool descending)
+    {
+        if (!m_entryView) {
+            return;
+        }
+        for (const auto& column : sortColumns()) {
+            if (column.first == key) {
+                // The entry view sorts, as a click on the column header of the Classic table does
+                m_entryView->header()->setSortIndicator(column.second,
+                                                        descending ? Qt::DescendingOrder : Qt::AscendingOrder);
+                return;
+            }
+        }
     }
 
     QString QuickBridge::entryExpiry() const
@@ -744,7 +999,8 @@ namespace ModernUI
             return true;
         }
         const auto query = model->index(row, 0).data(Qt::UserRole).toString();
-        return query.isEmpty() || query == QLatin1String("*");
+        // The favorite tag has its own row at the top of the sidebar
+        return query.isEmpty() || query == QLatin1String("*") || query == favoriteSearch();
     }
 
     namespace
@@ -787,7 +1043,8 @@ namespace ModernUI
                 }
                 return;
             }
-            const auto text = QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(colors)).toJson(QJsonDocument::Compact));
+            const auto text =
+                QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(colors)).toJson(QJsonDocument::Compact));
             if (customData->value(TagColorsKey) != text) {
                 customData->set(TagColorsKey, text);
             }
@@ -861,12 +1118,12 @@ namespace ModernUI
         if (kind == TagModel::SAVED_SEARCH) {
             db->metadata()->deleteSavedSearch(name);
         } else if (kind == TagModel::TAG) {
-            auto answer = MessageBox::question(m_dbWidget,
-                                               QCoreApplication::translate("TagView", "Confirm Remove Tag"),
-                                               QCoreApplication::translate(
-                                                   "TagView", "Remove tag \"%1\" from all entries in this database?")
-                                                   .arg(name),
-                                               MessageBox::Remove | MessageBox::Cancel);
+            auto answer = QuickMessageBox::question(
+                m_dbWidget,
+                QCoreApplication::translate("TagView", "Confirm Remove Tag"),
+                QCoreApplication::translate("TagView", "Remove tag \"%1\" from all entries in this database?")
+                    .arg(name),
+                MessageBox::Remove | MessageBox::Cancel);
             // The question waits in a nested event loop: the database may have locked or been replaced
             if (!m_dbWidget || m_dbWidget->isLocked() || m_dbWidget->database() != db) {
                 return;
@@ -1060,11 +1317,11 @@ namespace ModernUI
         }
         // The user picked another entry while editing
         if (m_editor->modified()) {
-            auto result = MessageBox::question(m_dbWidget,
-                                               tr("Discard changes?"),
-                                               tr("You have unsaved changes to the entry you were editing."),
-                                               MessageBox::Discard | MessageBox::Cancel,
-                                               MessageBox::Cancel);
+            auto result = QuickMessageBox::question(m_dbWidget,
+                                                    tr("Discard changes?"),
+                                                    tr("You have unsaved changes to the entry you were editing."),
+                                                    MessageBox::Discard | MessageBox::Cancel,
+                                                    MessageBox::Cancel);
             // The question waits in a nested event loop: the editor may be gone by now (lock, reload)
             if (!m_editor || !m_dbWidget) {
                 return;
@@ -1095,12 +1352,12 @@ namespace ModernUI
         m_askingToKeepEdits = true;
         const auto what = entryEdits ? tr("You have unsaved changes to the entry you are editing.")
                                      : tr("You have unsaved changes to the group you are editing.");
-        const auto result = MessageBox::question(m_dbWidget,
-                                                 tr("Save changes?"),
-                                                 QStringLiteral("%1\n%2\n\n%3")
-                                                     .arg(reason, what, tr("Save them first? Otherwise they are lost.")),
-                                                 MessageBox::Save | MessageBox::Discard,
-                                                 MessageBox::Save);
+        const auto result = QuickMessageBox::question(
+            m_dbWidget,
+            tr("Save changes?"),
+            QStringLiteral("%1\n%2\n\n%3").arg(reason, what, tr("Save them first? Otherwise they are lost.")),
+            MessageBox::Save | MessageBox::Discard,
+            MessageBox::Save);
         m_askingToKeepEdits = false;
         // The question waited in a nested event loop
         if (!m_dbWidget || m_dbWidget->isLocked() || result != MessageBox::Save) {
@@ -1121,10 +1378,10 @@ namespace ModernUI
             }
         }
         if (!error.isEmpty() && m_dbWidget) {
-            MessageBox::warning(m_dbWidget,
-                                tr("Changes not saved"),
-                                tr("The changes could not be saved and will be lost:\n%1").arg(error),
-                                MessageBox::Ok);
+            QuickMessageBox::warning(m_dbWidget,
+                                     tr("Changes not saved"),
+                                     tr("The changes could not be saved and will be lost:\n%1").arg(error),
+                                     MessageBox::Ok);
         }
     }
 
@@ -1190,11 +1447,11 @@ namespace ModernUI
             return; // the fresh clone is selected while it is being edited
         }
         if (m_groupEditor->modified()) {
-            auto result = MessageBox::question(m_dbWidget,
-                                               tr("Discard changes?"),
-                                               tr("You have unsaved changes to the group you were editing."),
-                                               MessageBox::Discard | MessageBox::Cancel,
-                                               MessageBox::Cancel);
+            auto result = QuickMessageBox::question(m_dbWidget,
+                                                    tr("Discard changes?"),
+                                                    tr("You have unsaved changes to the group you were editing."),
+                                                    MessageBox::Discard | MessageBox::Cancel,
+                                                    MessageBox::Cancel);
             // As above: the group editor may be gone by now
             if (!m_groupEditor || !m_dbWidget) {
                 return;

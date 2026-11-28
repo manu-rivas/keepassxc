@@ -206,6 +206,21 @@ Rectangle {
                         Accessible.name: qsTr("Group name")
                         onTextEdited: view.markEdited()
                     }
+                    // Allowed, but easy to do by mistake
+                    Row {
+                        objectName: "modernQuickGroupEditorNameTaken"
+                        spacing: 6
+                        visible: view.editor.nameTaken(nameInput.text)
+                        ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "alert-triangle"; size: 12; color: view.pal.warning }
+                        Text {
+                            textFormat: Text.PlainText
+                            text: view.editor.parentName.length > 0
+                                  ? qsTr("There is already a group with this name in %1.").arg(view.editor.parentName)
+                                  : qsTr("There is already a group with this name here.")
+                            font: theme.captionFont
+                            color: view.pal.textSecondary
+                        }
+                    }
                     Row {
                         spacing: 6
                         visible: view.editor.parentName.length > 0
@@ -243,6 +258,8 @@ Rectangle {
                 Caption { text: qsTr("Notes"); color: notesInput.activeFocus ? view.pal.accent : view.pal.cardTextSecondary }
                 TextArea {
                     id: notesInput
+                    cursorDelegate: Item {}
+                    InputCursor { input: notesInput }
                     objectName: "modernQuickGroupEditorNotes"
                     Layout.fillWidth: true
                     padding: 0

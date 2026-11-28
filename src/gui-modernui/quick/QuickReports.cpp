@@ -33,6 +33,7 @@
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/PasswordHealth.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/GuiTools.h"
 #include "gui/MessageBox.h"
@@ -453,12 +454,13 @@ namespace ModernUI
         if (!entry || !m_dbWidget) {
             return;
         }
-        auto answer = MessageBox::question(m_dbWidget,
-                                           tr("Export Confirmation"),
-                                           tr("The passkey file will be vulnerable to theft and unauthorized use, if "
-                                              "left unsecured. Are you sure you want to continue?"),
-                                           MessageBox::Yes | MessageBox::No,
-                                           MessageBox::No);
+        auto answer =
+            QuickMessageBox::question(m_dbWidget,
+                                      tr("Export Confirmation"),
+                                      tr("The passkey file will be vulnerable to theft and unauthorized use, if "
+                                         "left unsecured. Are you sure you want to continue?"),
+                                      MessageBox::Yes | MessageBox::No,
+                                      MessageBox::No);
         if (call.abandoned()) {
             return;
         }

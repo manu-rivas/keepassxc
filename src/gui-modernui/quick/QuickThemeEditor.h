@@ -24,6 +24,9 @@
 
 class QWidget;
 
+class Database;
+class DatabaseWidget;
+
 namespace ModernUI
 {
     class Appearance;
@@ -58,10 +61,21 @@ namespace ModernUI
         Q_PROPERTY(QString mode READ mode NOTIFY changed)
         Q_PROPERTY(QString themeName READ themeName WRITE setThemeName NOTIFY themeNameChanged)
         Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+        // Editing the style of this database only, instead of the appearance of the application
+        Q_PROPERTY(bool databaseScope READ databaseScope WRITE setDatabaseScope NOTIFY changed)
+        Q_PROPERTY(bool databaseAvailable READ databaseAvailable NOTIFY changed)
+        Q_PROPERTY(bool databaseHasStyle READ databaseHasStyle NOTIFY changed)
 
     public:
         // host: parent of the color and file dialogs; its window holds the View > Theme actions
         explicit QuickThemeEditor(QWidget* host, QObject* parent = nullptr);
+
+        bool databaseScope() const;
+        void setDatabaseScope(bool scope);
+        bool databaseAvailable() const;
+        bool databaseHasStyle() const;
+        // Back to the appearance of the application for this database
+        Q_INVOKABLE void removeDatabaseStyle();
 
         QVariantList accentPresets() const;
         QVariantList palettePresets() const;
@@ -111,6 +125,10 @@ namespace ModernUI
 
     private:
         bool appIsDark() const;
+        QSharedPointer<Database> database() const;
+        Appearance working() const;
+        QPointer<DatabaseWidget> m_dbWidget;
+        bool m_databaseScope = false;
         void setMessage(const QString& message);
         template <typename F> void update(F&& change);
 

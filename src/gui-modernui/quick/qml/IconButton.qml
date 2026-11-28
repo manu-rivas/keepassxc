@@ -12,6 +12,8 @@ AbstractButton {
     property var pal: theme.main
     property int iconSize: 16
     property bool subtle: false
+    // A fixed icon color (a star that is on); null for the usual ones
+    property var tint: null
 
     implicitWidth: 28
     implicitHeight: 28
@@ -34,7 +36,8 @@ AbstractButton {
 
     background: Rectangle {
         radius: theme.radiusSm
-        color: button.down ? button.pal.surfaceSelected : button.hovered ? button.pal.surfaceHover : "transparent"
+        color: !button.enabled ? "transparent"
+               : button.down ? button.pal.surfaceSelected : button.hovered ? button.pal.surfaceHover : "transparent"
         border.width: button.visualFocus ? 2 : 0
         border.color: button.pal.focusRing
     }
@@ -43,7 +46,8 @@ AbstractButton {
             anchors.centerIn: parent
             name: button.iconName
             size: button.iconSize
-            color: button.enabled ? (button.hovered ? button.pal.textPrimary : button.pal.textSecondary)
+            color: button.enabled && button.tint ? button.tint
+                 : button.enabled ? (button.hovered ? button.pal.textPrimary : button.pal.textSecondary)
                                   : button.pal.textTertiary
         }
     }

@@ -22,6 +22,7 @@
 #include <QPointer>
 
 class Entry;
+class Group;
 class EntryView;
 
 namespace ModernUI
@@ -53,7 +54,10 @@ namespace ModernUI
             HasTotpRole,
             HasAttachmentsRole,
             TextColorRole, // entry text color ("" = theme color), as the Classic entry table shows it
-            BackgroundColorRole // entry background color ("" = none)
+            BackgroundColorRole, // entry background color ("" = none)
+            SectionRole, // first letter of the title in upper case, "#" for anything else (list sections)
+            FavoriteRole, // has the favorite tag
+            SubgroupRole // name of the entry's group when the list also shows the subgroups of a group ("" otherwise)
         };
 
         QuickEntryModel(EntryView* entryView, int imageKey, QObject* parent = nullptr);
@@ -64,6 +68,9 @@ namespace ModernUI
 
         Entry* entryAt(int row) const;
         int rowOf(const Entry* entry) const;
+        // The group whose subgroups are listed too (null: the list is not such a list); rows of entries from a
+        // subgroup then name it
+        void setListedGroup(const Group* group);
         // Refreshes the row of an entry whose change the Classic model does not announce (see .cpp)
         void refreshEntry(const Entry* entry);
 
@@ -81,6 +88,7 @@ namespace ModernUI
         QList<const Entry*> m_rowsBeforeReset;
         QList<const Entry*> rowEntries() const;
         int m_imageKey;
+        QPointer<const Group> m_listedGroup;
     };
 } // namespace ModernUI
 

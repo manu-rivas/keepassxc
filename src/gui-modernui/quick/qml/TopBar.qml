@@ -6,71 +6,29 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Top bar: database actions, open database tabs, search and primary actions. Every button triggers an
-// existing MainWindow action; the search field drives the existing SearchWidget.
+// Tab strip of the open databases, above the view. Only shown when the databases are set to be tabs
+// (QuickChrome::databaseTabs); otherwise they are a menu in the sidebar and the toolbar has no height.
+// Everything else that used to be here now lives in the view: the search and New Entry in the entry list,
+// the database actions in the menu of the sidebar.
 Rectangle {
     id: bar
     objectName: "modernQuickTopBar"
     readonly property var pal: theme.main
     color: pal.background
 
-    function act(name) { return chrome.actions[name] || ({ enabled: false, text: "", shortcut: "" }) }
-    function tip(a) { return a.shortcut.length > 0 ? a.text + "  (" + a.shortcut + ")" : a.text }
-
-    Connections {
-        target: chrome
-        function onFocusSearchRequested() {
-            searchInput.forceActiveFocus()
-            searchInput.selectAll()
-        }
-        function onSearchTextChanged() {
-            if (searchInput.text !== chrome.searchText)
-                searchInput.text = chrome.searchText
-        }
-    }
-
-    component BarButton: IconButton {
-        id: barButton
-        property string actionName
-        readonly property var info: bar.act(actionName)
-        objectName: "modernQuickTopBar_" + actionName
-        pal: bar.pal
-        iconSize: 18
-        implicitWidth: 34
-        implicitHeight: 34
-        enabled: info.enabled
-        opacity: enabled ? 1 : 0.4
-        text: info.text
-        tipEnabled: false
-        onHoveredChanged: {
-            if (hovered) {
-                const p = mapToItem(bar, width / 2, height + 6)
-                chrome.showToolTip(bar.tip(info), p.x, p.y)
-            } else {
-                chrome.hideToolTip()
-            }
-        }
-        onClicked: chrome.trigger(actionName)
-    }
-
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
         spacing: 4
 
-        BarButton { actionName: "actionDatabaseOpen"; iconName: "folder-open" }
-        BarButton { actionName: "actionDatabaseSave"; iconName: "save" }
-        BarButton { actionName: "actionLockDatabaseToolbar"; iconName: "lock" }
-
-        // Open databases (only when more than one is open)
+        // Open databases; a single one is shown too, so that it can be closed from here
         ListView {
             id: tabStrip
             objectName: "modernQuickTabs"
-            visible: chrome.tabs.length > 1
-            Layout.leftMargin: 10
-            Layout.preferredHeight: 34
-            Layout.preferredWidth: Math.min(contentWidth, bar.width * 0.32)
+            visible: chrome.tabs.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
             orientation: ListView.Horizontal
             spacing: 2
             clip: true
@@ -81,45 +39,75 @@ Rectangle {
                 required property var modelData
                 required property int index
                 readonly property bool current: index === chrome.currentTab
+                // The database's own color, when it has one
+                readonly property bool tinted: /^#[0-9a-fA-F]{6}$/.test(modelData.color || "")
+                readonly property color tone: tinted ? modelData.color : bar.pal.accent
                 objectName: "modernQuickTab"
-                height: 34
-                width: Math.min(200, tabRow.implicitWidth + 12)
+                height: 32
+                width: Math.min(220, tabRow.implicitWidth + 12)
                 hoverEnabled: true
                 text: modelData.title
-                Accessible.name: modelData.title
+                Accessible.name: modelData.modified ? qsTr("%1, unsaved changes").arg(modelData.title) : modelData.title
                 Accessible.role: Accessible.PageTab
                 Accessible.selected: current
                 onClicked: chrome.selectTab(index)
                 background: Rectangle {
                     radius: theme.radiusMd
-                    color: tab.current ? Qt.rgba(bar.pal.accent.r, bar.pal.accent.g, bar.pal.accent.b, bar.pal.dark ? 0.22 : 0.12)
+                    color: tab.current ? Qt.rgba(tab.tone.r, tab.tone.g, tab.tone.b, bar.pal.dark ? 0.22 : 0.12)
                                        : tab.hovered ? bar.pal.surfaceHover : "transparent"
                 }
                 contentItem: Row {
                     id: tabRow
                     spacing: 6
                     leftPadding: 4
-                    ModernIcon {
+                    // A color dot for an open database (a detailed icon turns to mush at this size), a
+                    // lock for a locked one
+                    Item {
                         anchors.verticalCenter: parent.verticalCenter
-                        name: tab.modelData.locked ? "lock" : "layers"
-                        size: 13
-                        color: tab.current ? bar.pal.accent : bar.pal.textSecondary
+                        width: 14
+                        height: 14
+                        readonly property color ink: tab.tinted || tab.current ? tab.tone : bar.pal.textTertiary
+                        ModernIcon {
+                            anchors.centerIn: parent
+                            visible: tab.modelData.locked === true
+                            name: "lock"
+                            size: 14
+                            color: parent.ink
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            visible: tab.modelData.locked !== true
+                            width: 9
+                            height: 9
+                            radius: 4.5
+                            color: parent.ink
+                        }
                     }
                     Text {
                         textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, 130)
+                        width: Math.min(implicitWidth, 150)
                         text: tab.modelData.title
                         elide: Text.ElideMiddle
                         font: tab.current ? theme.bodyStrongFont : theme.bodyFont
                         color: tab.current ? bar.pal.textPrimary : bar.pal.textSecondary
                     }
+                    // Unsaved changes
+                    Rectangle {
+                        objectName: "modernQuickTabModified"
+                        visible: tab.modelData.modified === true
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7
+                        height: 7
+                        radius: 3.5
+                        color: bar.pal.warning
+                    }
                     IconButton {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 20
                         height: 20
-                        iconName: "plus"
-                        rotation: 45
+                        objectName: "modernQuickTabClose"
+                        iconName: "x"
                         iconSize: 11
                         pal: bar.pal
                         opacity: tab.hovered || tab.current ? 1 : 0
@@ -131,99 +119,21 @@ Rectangle {
             }
         }
 
-        Item { Layout.fillWidth: true }
-
-        // Search (the existing SearchWidget does the work)
-        Rectangle {
-            id: searchBox
-            Layout.preferredWidth: Math.max(220, Math.min(560, bar.width * 0.38))
-            Layout.preferredHeight: 34
-            radius: theme.radiusMd
-            color: bar.pal.surfaceHover
-            border.width: searchInput.activeFocus ? 2 : 0
-            border.color: bar.pal.focusRing
-            opacity: chrome.searchEnabled ? 1 : 0.5
-            IconButton {
-                id: searchOptions
-                objectName: "modernQuickSearchOptions"
-                anchors.left: parent.left
-                anchors.leftMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                width: 28
-                height: 28
-                iconName: "search"
-                iconSize: 15
-                pal: bar.pal
-                enabled: chrome.searchEnabled
-                text: qsTr("Search options")
-                tipEnabled: false
-                onClicked: {
-                    const p = mapToItem(bar, 0, height + 4)
-                    chrome.showSearchOptions(p.x, p.y)
-                }
-            }
-            TextField {
-                id: searchInput
-                objectName: "modernQuickSearch"
-                anchors.left: searchOptions.right
-                anchors.right: helpButton.left
-                anchors.verticalCenter: parent.verticalCenter
-                enabled: chrome.searchEnabled
-                padding: 0
-                leftPadding: 4
-                background: null
-                font: theme.bodyFont
-                color: bar.pal.textPrimary
-                placeholderText: qsTr("Search (%1)…").arg(Qt.platform.os === "osx" ? "⌘F" : "Ctrl+F")
-                placeholderTextColor: bar.pal.textTertiary
-                selectByMouse: true
-                Accessible.name: qsTr("Search")
-                onTextEdited: chrome.setSearchText(text)
-                onActiveFocusChanged: chrome.searchFocusChanged(activeFocus)
-                Keys.onPressed: (event) => {
-                    const copyNoSelection = event.matches(StandardKey.Copy) && selectedText.length === 0
-                    if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter || copyNoSelection) {
-                        chrome.searchKey(event.key, event.modifiers)
-                        event.accepted = true
-                    }
-                }
-            }
-            IconButton {
-                id: helpButton
-                anchors.right: parent.right
-                anchors.rightMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                width: 28
-                height: 28
-                iconName: "more"
-                iconSize: 15
-                pal: bar.pal
-                enabled: chrome.searchEnabled
-                text: qsTr("Search help")
-                tipEnabled: false
-                onClicked: {
-                    const p = mapToItem(bar, width - 360, height + 4)
-                    chrome.showSearchHelp(p.x, p.y)
-                }
-            }
-        }
-
-        Item { Layout.fillWidth: true }
-
-        BarButton { actionName: "actionPasswordGenerator"; iconName: "dice" }
-        TextButton {
-            id: newEntry
-            objectName: "modernQuickTopBar_actionEntryNew"
-            Layout.leftMargin: 6
-            readonly property var info: bar.act("actionEntryNew")
-            enabled: info.enabled
-            text: qsTr("New Entry")
+        IconButton {
+            objectName: "modernQuickTabOpen"
             iconName: "plus"
-            primary: true
             pal: bar.pal
-            onClicked: chrome.trigger("actionEntryNew")
+            text: qsTr("Open database")
+            tipEnabled: false
+            onClicked: chrome.trigger("actionDatabaseOpen")
         }
     }
 
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: bar.pal.border
+    }
 }

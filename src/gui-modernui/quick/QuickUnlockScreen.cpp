@@ -17,6 +17,8 @@
 
 #include "QuickUnlockScreen.h"
 
+#include "QuickTopBar.h"
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -32,6 +34,7 @@
 
 #include "core/Database.h"
 #include "gui-modernui/quick/QuickPanel.h"
+#include "gui-modernui/quick/SecretInput.h"
 #include "gui/DatabaseOpenWidget.h"
 #include "gui/MessageWidget.h"
 #include "gui/PasswordWidget.h"
@@ -42,7 +45,6 @@ namespace ModernUI
 {
     namespace
     {
-        const char* const TextProperty = "text";
         const char* const PanelName = "modernQuickUnlock";
 
         QString messageType(int type)
@@ -74,7 +76,10 @@ namespace ModernUI
         }
 
         auto screen = new QuickUnlockScreen(openWidget);
-        auto panel = new QuickPanel(QStringLiteral("UnlockScreen.qml"), {{QStringLiteral("unlock"), screen}}, openWidget);
+        auto panel =
+            new QuickPanel(QStringLiteral("UnlockScreen.qml"),
+                           {{QStringLiteral("unlock"), screen}, {QStringLiteral("chrome"), QuickChrome::shared()}},
+                           openWidget);
         if (!panel->rootItem()) {
             qWarning("Modern UI: the Qt Quick unlock screen could not be loaded; using the standard one.");
             delete panel;
@@ -248,7 +253,7 @@ namespace ModernUI
 
     void QuickUnlockScreen::setPasswordInput(QQuickItem* input)
     {
-        m_passwordInput = input;
+        m_passwordInput = qobject_cast<SecretInput*>(input);
         syncPasswordFromWidget();
     }
 
@@ -259,7 +264,7 @@ namespace ModernUI
             return;
         }
         m_writingPassword = true;
-        password->setText(m_passwordInput->property(TextProperty).toString());
+        password->setText(m_passwordInput->secret());
         m_writingPassword = false;
     }
 
@@ -271,9 +276,8 @@ namespace ModernUI
             return;
         }
         const auto text = password->text();
-        if (m_passwordInput->property(TextProperty).toString() != text) {
-            m_passwordInput->setProperty(TextProperty, text);
-        }
+        // Does nothing when it already holds this text
+        m_passwordInput->setSecret(text);
         if (text.isEmpty()) {
             emit focusPassword();
         }

@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QSaveFile>
 
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
@@ -79,7 +80,7 @@ namespace ModernUI::ThemeFiles
         }
         QString error;
         if (!importFromPath(path, name, &error)) {
-            MessageBox::warning(parent, QObject::tr("Import Theme"), error);
+            QuickMessageBox::warning(parent, QObject::tr("Import Theme"), error);
             return false;
         }
         return true;
@@ -96,7 +97,7 @@ namespace ModernUI::ThemeFiles
         }
         QString error;
         if (!exportToPath(path, name, &error)) {
-            MessageBox::warning(parent, QObject::tr("Export Theme"), error);
+            QuickMessageBox::warning(parent, QObject::tr("Export Theme"), error);
             return false;
         }
         return true;

@@ -86,6 +86,11 @@ namespace ModernUI
         QQuickWidget* m_quick;
         QuickBridge* m_bridge;
         QQmlContext* m_context;
+        // This view's own theme: the application's, or the style of its database (QuickDatabaseStyle.h)
+        QuickTheme* m_theme = nullptr;
+        QPointer<DatabaseWidget> m_dbWidget;
+        void applyDatabaseStyle();
+        QByteArray m_styleSignature = QByteArrayLiteral("-");
         QPointer<QQuickItem> m_root;
         int m_imageKey;
         bool m_ready = false;

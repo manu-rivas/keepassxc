@@ -90,7 +90,7 @@ Rectangle {
     ParallelAnimation {
         id: fadeIn
         NumberAnimation { target: flick; property: "opacity"; from: 0.35; to: 1; duration: 180; easing.type: Easing.OutCubic }
-        NumberAnimation { target: content; property: "y"; from: 30; to: 24; duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { target: content; property: "y"; from: 14; to: 8; duration: 180; easing.type: Easing.OutCubic }
     }
 
     Loader {
@@ -117,11 +117,70 @@ Rectangle {
         }
     }
 
+    // Actions on the selected entry
+    Item {
+        id: toolbar
+        objectName: "modernQuickDetailsBar"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 52
+        visible: flick.visible
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 24
+            anchors.rightMargin: 14
+            spacing: 4
+            TextButton {
+                objectName: "modernQuickEdit"
+                iconName: "pencil"
+                text: qsTr("Edit")
+                pal: panel.pal
+                onClicked: kpxc.editEntry(-1)
+            }
+            Item { Layout.fillWidth: true }
+            IconButton {
+                objectName: "modernQuickFavorite"
+                implicitWidth: 32
+                implicitHeight: 32
+                iconSize: 17
+                iconName: kpxc.entryFavorite ? "star-filled" : "star"
+                tint: kpxc.entryFavorite ? panel.pal.warning : null
+                text: kpxc.entryFavorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                pal: panel.pal
+                Accessible.checkable: true
+                Accessible.checked: kpxc.entryFavorite
+                onClicked: kpxc.toggleFavorite()
+            }
+            IconButton {
+                id: moreButton
+                objectName: "modernQuickEntryMenu"
+                implicitWidth: 32
+                implicitHeight: 32
+                iconSize: 17
+                iconName: "more"
+                text: qsTr("More actions")
+                pal: panel.pal
+                // The entry's context menu (copy, auto-type, clone, move, delete...)
+                onClicked: kpxc.showEntryContextMenu(kpxc.currentRow, moreButton.mapToItem(null, 0, moreButton.height + 2))
+            }
+        }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: panel.pal.border
+            opacity: flick.contentY > 2 ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+        }
+    }
+
     Flickable {
         id: flick
         anchors.fill: parent
+        anchors.topMargin: toolbar.height
         visible: kpxc.hasEntry && !editorLoader.active && !groupEditorLoader.active
-        contentHeight: content.implicitHeight + 48
+        contentHeight: content.implicitHeight + 32
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -130,7 +189,7 @@ Rectangle {
         ColumnLayout {
             id: content
             x: 24
-            y: 24
+            y: 8
             width: Math.min(flick.width - 48, 720)
             spacing: 16
 
@@ -161,13 +220,6 @@ Rectangle {
                         ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 12; color: panel.pal.textSecondary }
                         Text { textFormat: Text.PlainText; text: kpxc.entryGroup; font: theme.captionFont; color: panel.pal.textSecondary }
                     }
-                }
-                TextButton {
-                    objectName: "modernQuickEdit"
-                    iconName: "pencil"
-                    text: qsTr("Edit")
-                    pal: panel.pal
-                    onClicked: kpxc.editEntry(-1)
                 }
             }
 

@@ -35,6 +35,7 @@
 #include "crypto/kdf/Argon2Kdf.h"
 #include "format/KeePass2.h"
 #include "format/KeePass2Writer.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/MainWindow.h"
@@ -259,10 +260,12 @@ namespace ModernUI
         map.insert(QStringLiteral("browseKeyFile"), standard("KeyFileEditWidget", "Browse…"));
         map.insert(QStringLiteral("browseKeyFileName"), standard("KeyFileEditWidget", "Browse for key file"));
         map.insert(QStringLiteral("keyFileInstructions"),
-                   standard("KeyFileEditWidget", "Generate a new key file or choose an existing one to protect your database."));
-        map.insert(QStringLiteral("keyFileNote"),
                    standard("KeyFileEditWidget",
-                      "Note: Do NOT use a file that may change as that will prevent you from unlocking your database."));
+                            "Generate a new key file or choose an existing one to protect your database."));
+        map.insert(
+            QStringLiteral("keyFileNote"),
+            standard("KeyFileEditWidget",
+                     "Note: Do NOT use a file that may change as that will prevent you from unlocking your database."));
         map.insert(QStringLiteral("slotSelection"), standard("YubiKeyEditWidget", "Hardware key slot selection"));
         map.insert(QStringLiteral("refreshHardwareKeys"), standard("YubiKeyEditWidget", "Refresh hardware keys"));
         map.insert(QStringLiteral("detecting"), standard("YubiKeyEditWidget", "Detecting hardware keys…"));
@@ -364,18 +367,19 @@ namespace ModernUI
             return {};
         }
         if (QFileInfo(fileName).canonicalFilePath() == db->canonicalFilePath()) {
-            MessageBox::critical(m_dbWidget,
-                                 QCoreApplication::translate("KeyFileEditWidget", "Invalid Key File"),
-                                 QCoreApplication::translate("KeyFileEditWidget",
-                                                             "You cannot use the current database as its own keyfile. "
-                                                             "Please choose a different file or generate a new key "
-                                                             "file."));
+            QuickMessageBox::critical(
+                m_dbWidget,
+                QCoreApplication::translate("KeyFileEditWidget", "Invalid Key File"),
+                QCoreApplication::translate("KeyFileEditWidget",
+                                            "You cannot use the current database as its own keyfile. "
+                                            "Please choose a different file or generate a new key "
+                                            "file."));
             if (call.abandoned()) {
                 return {};
             }
             return {};
         } else if (fileName.endsWith(".kdbx", Qt::CaseInsensitive)) {
-            auto response = MessageBox::warning(
+            auto response = QuickMessageBox::warning(
                 m_dbWidget,
                 QCoreApplication::translate("KeyFileEditWidget", "Suspicious Key File"),
                 QCoreApplication::translate("KeyFileEditWidget",
@@ -413,11 +417,11 @@ namespace ModernUI
         }
         QString errorMsg;
         if (!FileKey::create(fileName, &errorMsg)) {
-            MessageBox::critical(m_dbWidget,
-                                 QCoreApplication::translate("KeyFileEditWidget", "Error creating key file"),
-                                 QCoreApplication::translate("KeyFileEditWidget", "Unable to create key file: %1")
-                                     .arg(errorMsg),
-                                 MessageBox::Ok);
+            QuickMessageBox::critical(
+                m_dbWidget,
+                QCoreApplication::translate("KeyFileEditWidget", "Error creating key file"),
+                QCoreApplication::translate("KeyFileEditWidget", "Unable to create key file: %1").arg(errorMsg),
+                MessageBox::Ok);
             if (call.abandoned()) {
                 return {};
             }
@@ -452,10 +456,10 @@ namespace ModernUI
         m_hardwareKeys.clear();
         m_slots.clear();
         if (!found) {
-            m_hardwareKeyMessage =
-                YubiKey::instance()->connectedKeys() > 0
-                    ? QCoreApplication::translate("YubiKeyEditWidget", "Hardware keys found, but no slots are configured")
-                    : QCoreApplication::translate("YubiKeyEditWidget", "No hardware keys detected");
+            m_hardwareKeyMessage = YubiKey::instance()->connectedKeys() > 0
+                                       ? QCoreApplication::translate("YubiKeyEditWidget",
+                                                                     "Hardware keys found, but no slots are configured")
+                                       : QCoreApplication::translate("YubiKeyEditWidget", "No hardware keys detected");
             m_detected = false;
             emit hardwareKeysChanged();
             return;
@@ -510,7 +514,8 @@ namespace ModernUI
     }
 
     // benchmarkTransformRounds()
-    QVariantMap QuickDatabaseSecurity::benchmark(const QString& kdfText, int memory, int parallelism, int millisecs) const
+    QVariantMap
+    QuickDatabaseSecurity::benchmark(const QString& kdfText, int memory, int parallelism, int millisecs) const
     {
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
@@ -634,7 +639,8 @@ namespace ModernUI
         }
 
         auto failed = [this, &call](const QString& error) {
-            MessageBox::critical(m_dbWidget, keyTr("Failed to change database credentials"), error, MessageBox::Ok);
+            QuickMessageBox::critical(
+                m_dbWidget, keyTr("Failed to change database credentials"), error, MessageBox::Ok);
             if (call.abandoned()) {
                 return false;
             }
@@ -647,7 +653,8 @@ namespace ModernUI
         const auto password = secretOf(passwordForm.value(QStringLiteral("input")));
         if (passwordState != keep && (passwordState != edit || password.isEmpty())) {
             // Show warning if database password has not been set
-            if (!confirmWarning(m_dbWidget, keyTr("No password set"),
+            if (!confirmWarning(m_dbWidget,
+                                keyTr("No password set"),
                                 keyTr("WARNING! You have not set a password. Using a database without "
                                       "a password is strongly discouraged!\n\n"
                                       "Are you sure you want to continue without a password?"),
@@ -670,11 +677,11 @@ namespace ModernUI
             const auto quality = PasswordHealth(password).quality();
             auto minQuality = qBound(0, config()->get(Config::Security_DatabasePasswordMinimumQuality).toInt(), 4);
             if (quality < static_cast<PasswordHealth::Quality>(minQuality)) {
-                MessageBox::critical(m_dbWidget,
-                                     keyTr("Weak password"),
-                                     keyTr("The provided password does not meet the minimum quality requirement."),
-                                     MessageBox::Ok,
-                                     MessageBox::Ok);
+                QuickMessageBox::critical(m_dbWidget,
+                                          keyTr("Weak password"),
+                                          keyTr("The provided password does not meet the minimum quality requirement."),
+                                          MessageBox::Ok,
+                                          MessageBox::Ok);
                 if (call.abandoned()) {
                     return {};
                 }
@@ -683,12 +690,12 @@ namespace ModernUI
             // Show warning if database password is weak or poor
             if (quality < PasswordHealth::Quality::Good) {
                 auto dialogResult =
-                    MessageBox::warning(m_dbWidget,
-                                        keyTr("Weak password"),
-                                        keyTr("This is a weak password! For better protection of your secrets, "
-                                              "you should choose a stronger password."),
-                                        MessageBox::ContinueWithWeakPass | MessageBox::Cancel,
-                                        MessageBox::Cancel);
+                    QuickMessageBox::warning(m_dbWidget,
+                                             keyTr("Weak password"),
+                                             keyTr("This is a weak password! For better protection of your secrets, "
+                                                   "you should choose a stronger password."),
+                                             MessageBox::ContinueWithWeakPass | MessageBox::Cancel,
+                                             MessageBox::Cancel);
                 if (call.abandoned()) {
                     return {};
                 }
@@ -704,9 +711,9 @@ namespace ModernUI
             QString fileKeyError;
             auto fileKey = QSharedPointer<FileKey>::create();
             if (!fileKey->load(fileKeyName, &fileKeyError)) {
-                return failed(QCoreApplication::translate("KeyFileEditWidget",
-                                                          "Error loading the key file '%1'\nMessage: %2")
-                                  .arg(fileKeyName, fileKeyError));
+                return failed(
+                    QCoreApplication::translate("KeyFileEditWidget", "Error loading the key file '%1'\nMessage: %2")
+                        .arg(fileKeyName, fileKeyError));
             }
             if (fileKey->type() != FileKey::KeePass2XMLv2 && fileKey->type() != FileKey::Hashed) {
                 QMessageBox::warning(m_dbWidget,
@@ -747,11 +754,11 @@ namespace ModernUI
         }
 
         if (newKey->keys().isEmpty() && newKey->challengeResponseKeys().isEmpty()) {
-            MessageBox::critical(m_dbWidget,
-                                 keyTr("No encryption key added"),
-                                 keyTr("You must add at least one encryption key to secure your database!"),
-                                 MessageBox::Ok,
-                                 MessageBox::Ok);
+            QuickMessageBox::critical(m_dbWidget,
+                                      keyTr("No encryption key added"),
+                                      keyTr("You must add at least one encryption key to secure your database!"),
+                                      MessageBox::Ok,
+                                      MessageBox::Ok);
             if (call.abandoned()) {
                 return {};
             }
@@ -798,7 +805,8 @@ namespace ModernUI
             dirty |= kdfChoice != QUuid(initial.value(QStringLiteral("kdf")).toString());
             dirty |= form.value(QStringLiteral("rounds")).toInt() != initial.value(QStringLiteral("rounds")).toInt();
             if (isArgon2(kdfChoice)) {
-                dirty |= form.value(QStringLiteral("memory")).toInt() != initial.value(QStringLiteral("memory")).toInt();
+                dirty |=
+                    form.value(QStringLiteral("memory")).toInt() != initial.value(QStringLiteral("memory")).toInt();
                 dirty |= form.value(QStringLiteral("parallelism")).toInt()
                          != initial.value(QStringLiteral("parallelism")).toInt();
             }
@@ -822,10 +830,11 @@ namespace ModernUI
             }
             QApplication::setOverrideCursor(Qt::BusyCursor);
             // The slider works in steps of 100 ms
-            const int time =
-                (qBound(Kdf::MIN_ENCRYPTION_TIME, form.value(QStringLiteral("decryptionTime")).toInt(), Kdf::MAX_ENCRYPTION_TIME)
-                 / 100)
-                * 100;
+            const int time = (qBound(Kdf::MIN_ENCRYPTION_TIME,
+                                     form.value(QStringLiteral("decryptionTime")).toInt(),
+                                     Kdf::MAX_ENCRYPTION_TIME)
+                              / 100)
+                             * 100;
             int rounds = AsyncTask::runAndWaitForFuture([&kdf, time]() { return kdf->benchmark(time); });
             if (call.abandoned()) {
                 return {};
@@ -840,7 +849,8 @@ namespace ModernUI
         // Advanced mode sets KDF; only the choices the standard page offers are accepted
         const auto cipher = QUuid(form.value(QStringLiteral("cipher")).toString());
         const bool kdbx3 = form.value(QStringLiteral("kdbx3")).toBool();
-        if (!KeePass2::CIPHERS.contains(cipher) || !(kdbx3 ? KeePass2::KDBX3_KDFS : KeePass2::KDBX4_KDFS).contains(kdfChoice)) {
+        if (!KeePass2::CIPHERS.contains(cipher)
+            || !(kdbx3 ? KeePass2::KDBX3_KDFS : KeePass2::KDBX4_KDFS).contains(kdfChoice)) {
             return false;
         }
         const int rounds = qBound(1, form.value(QStringLiteral("rounds")).toInt(), MaxRounds);
@@ -896,10 +906,10 @@ namespace ModernUI
         QApplication::restoreOverrideCursor();
 
         if (!ok) {
-            MessageBox::warning(m_dbWidget,
-                                encryptionTr("KDF unchanged"),
-                                encryptionTr("Failed to transform key with new KDF parameters; KDF unchanged."),
-                                MessageBox::Ok);
+            QuickMessageBox::warning(m_dbWidget,
+                                     encryptionTr("KDF unchanged"),
+                                     encryptionTr("Failed to transform key with new KDF parameters; KDF unchanged."),
+                                     MessageBox::Ok);
             if (call.abandoned()) {
                 return {};
             }

@@ -25,6 +25,7 @@
 #include "core/Database.h"
 #include "core/Metadata.h"
 #include "core/Tools.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/DatabaseIcons.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/FileDialog.h"
@@ -107,10 +108,10 @@ namespace ModernUI
             selected = Tools::uuidToHex(uuid);
         }
         if (!failed.isEmpty()) {
-            MessageBox::warning(m_dbWidget,
-                                tr("Some images could not be loaded"),
-                                tr("The following image(s) could not be loaded:", "", failed.size())
-                                    + QStringLiteral("\n") + failed.mid(0, 8).join(QStringLiteral("\n")));
+            QuickMessageBox::warning(m_dbWidget,
+                                     tr("Some images could not be loaded"),
+                                     tr("The following image(s) could not be loaded:", "", failed.size())
+                                         + QStringLiteral("\n") + failed.mid(0, 8).join(QStringLiteral("\n")));
             if (call.abandoned()) {
                 return {};
             }

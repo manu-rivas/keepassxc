@@ -17,16 +17,18 @@
 
 #include "QuickDatabaseView.h"
 
+#include "QuickDatabaseStyle.h"
+
 #include <QCoreApplication>
 #include <QDebug>
 #include <QEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QQmlAbstractUrlInterceptor>
-#include <QQmlNetworkAccessManagerFactory>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlNetworkAccessManagerFactory>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
@@ -40,6 +42,8 @@
 #include "QuickInputGuard.h"
 #include "QuickPasswordGenerator.h"
 #include "QuickTheme.h"
+#include "QuickTopBar.h"
+#include "SecretInput.h"
 #include "SecretText.h"
 #include "gui/DatabaseWidget.h"
 
@@ -150,6 +154,7 @@ namespace ModernUI
             registered = true;
             initModernQuickResources();
             qmlRegisterType<SecretText>("org.keepassxc.modern", 1, 0, "SecretText");
+            qmlRegisterType<SecretInput>("org.keepassxc.modern", 1, 0, "SecretInput");
             qmlRegisterUncreatableType<QuickBridge>(
                 "org.keepassxc.modern", 1, 0, "Bridge", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickEntryEditor>(
@@ -276,14 +281,32 @@ namespace ModernUI
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(m_quick);
 
+        // Files dropped on the scene go to the main window, which opens databases; dragging entries onto
+        // groups happens inside the scene and does not need this
+        m_quick->setAcceptDrops(false);
         m_quick->setObjectName(QStringLiteral("modernQuickWidget"));
         m_quick->setFocusPolicy(Qt::StrongFocus);
         m_quick->installEventFilter(this);
         updateClearColor();
-        connect(sharedTheme(), &QuickTheme::changed, this, &QuickDatabaseView::updateClearColor);
+        // The view's own theme shadows the shared one for everything loaded in this context
+        m_dbWidget = dbWidget;
+        m_theme = new QuickTheme(this);
+        m_context->setContextProperty(QStringLiteral("theme"), m_theme);
+        connect(sharedTheme(), &QuickTheme::changed, m_theme, &QuickTheme::refresh);
+        connect(m_theme, &QuickTheme::changed, this, &QuickDatabaseView::updateClearColor);
+        for (auto signal : {&DatabaseWidget::databaseUnlocked,
+                            &DatabaseWidget::databaseLocked,
+                            &DatabaseWidget::databaseModified,
+                            &DatabaseWidget::databaseNonDataChanged}) {
+            connect(dbWidget, signal, this, &QuickDatabaseView::applyDatabaseStyle);
+        }
+        connect(dbWidget, &DatabaseWidget::databaseReplaced, this, &QuickDatabaseView::applyDatabaseStyle);
+        applyDatabaseStyle();
 
         // Per-view context: the shared engine's root context provides "theme", this one adds "kpxc"
         m_context->setContextProperty(QStringLiteral("kpxc"), m_bridge);
+        // Window-level state: the open databases, the search and the main window's actions
+        m_context->setContextProperty(QStringLiteral("chrome"), QuickChrome::shared());
         QQmlComponent component(sharedEngine(), QUrl(QStringLiteral("qrc:/modernquick/DatabaseView.qml")));
         QObject* object = component.isReady() ? component.create(m_context) : nullptr;
         m_root = qobject_cast<QQuickItem*>(object);
@@ -321,9 +344,29 @@ namespace ModernUI
         return QWidget::eventFilter(watched, event);
     }
 
+    // The database's own look, when it has one and is open (it is stored inside the encrypted file)
+    void QuickDatabaseView::applyDatabaseStyle()
+    {
+        DatabaseStyle style;
+        if (m_dbWidget && !m_dbWidget->isLocked()) {
+            style = DatabaseStyle::read(m_dbWidget->database());
+        }
+        const QByteArray signature =
+            (style.appearance ? style.appearance->toThemeFile(QString()) : QByteArray()) + '|' + style.mode.toUtf8();
+        if (signature == m_styleSignature) {
+            return;
+        }
+        m_styleSignature = signature;
+        std::optional<bool> dark;
+        if (style.mode != QLatin1String("auto")) {
+            dark = style.mode == QLatin1String("dark");
+        }
+        m_theme->setOverride(style.appearance, dark);
+    }
+
     void QuickDatabaseView::updateClearColor()
     {
-        m_quick->setClearColor(sharedTheme()->main().background);
+        m_quick->setClearColor((m_theme ? m_theme : sharedTheme())->main().background);
     }
 
     bool QuickDatabaseView::isReady() const

@@ -85,6 +85,9 @@ namespace ModernUI
                              ->icon(number, IconSize::Large)
                              .scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
             }
+        } else if (parts.size() == 1 && parts[0] == QLatin1String("appicon")) {
+            // The application's own logo, as the standard welcome page shows it
+            pixmap = icons()->applicationIcon().pixmap(target);
         } else if (parts.size() >= 3 && parts[0] == QLatin1String("icon")) {
             const QColor color(QLatin1Char('#') + parts[2]);
             pixmap = themedIcon(parts[1], color.isValid() ? color : QColor(Qt::black)).pixmap(target);

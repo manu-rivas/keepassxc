@@ -19,30 +19,33 @@
 
 #include <QAccessible>
 #include <QApplication>
+#include <QClipboard>
 #include <QDir>
+#include <QFile>
 #include <QItemSelectionModel>
 #include <QJSValue>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPushButton>
-#include <QTimer>
+#include <QMetaMethod>
 #include <QMetaProperty>
 #include <QPointer>
+#include <QPushButton>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QRegularExpression>
-#include <QFile>
+#include <QQuickPaintedItem>
 #include <QQuickWidget>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QToolBar>
 #include <functional>
 
@@ -63,14 +66,19 @@
 #include "format/KeePass2.h"
 #include "gui-modernui/InterfaceMode.h"
 #include "gui-modernui/quick/QuickBridge.h"
+#include "gui-modernui/quick/QuickDatabaseStyle.h"
 #include "gui-modernui/quick/QuickDatabaseView.h"
 #include "gui-modernui/quick/QuickEntryEditor.h"
 #include "gui-modernui/quick/QuickGroupEditor.h"
 #include "gui-modernui/quick/QuickInputGuard.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
+#include "gui-modernui/quick/QuickNewDatabase.h"
 #include "gui-modernui/quick/QuickPanel.h"
+#include "gui-modernui/quick/QuickStartScreen.h"
 #include "gui-modernui/quick/QuickTheme.h"
 #include "gui-modernui/quick/QuickThemeEditor.h"
 #include "gui-modernui/quick/QuickTopBar.h"
+#include "gui-modernui/quick/SecretInput.h"
 #include "gui-modernui/quick/SecretText.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
@@ -84,15 +92,16 @@
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
 #include "gui/PasswordWidget.h"
-#include "gui/osutils/OSUtils.h"
 #include "gui/SearchWidget.h"
+#include "gui/entry/EntryView.h"
+#include "gui/group/GroupModel.h"
+#include "gui/group/GroupView.h"
+#include "gui/osutils/OSUtils.h"
+#include "gui/wizard/NewDatabaseWizard.h"
 #include "keeshare/KeeShare.h"
 #include "keys/CompositeKey.h"
 #include "keys/FileKey.h"
 #include "keys/PasswordKey.h"
-#include "gui/entry/EntryView.h"
-#include "gui/group/GroupModel.h"
-#include "gui/group/GroupView.h"
 #include "sshagent/KeeAgentSettings.h"
 #include "util/TemporaryFile.h"
 
@@ -150,6 +159,11 @@ private slots:
     void testSidebarGroupIconRefresh();
     void testTopBarActionsAndSearch();
     void testTopBarTabs();
+    void testDatabasesAsMenuOrTabs();
+    void testFavoritesAndSort();
+    void testNewDatabaseWizardIsCovered();
+    void testRootGroupHasItsOwnRow();
+    void testGroupListsItsSubgroups();
     void testStandaloneGenerator();
     void testMenuActionsOpenQuickPages();
     void testReports();
@@ -186,6 +200,11 @@ private slots:
     void testActiveTagIsMarked();
     void testExpiringNoticeOnUnlock();
     void testUndoAfterDelete();
+    void testDatabaseHasItsOwnStyle();
+    void testStartScreenWithNoDatabase();
+    void testUnlockPasswordStaysOutOfQml();
+    void testEveryIconExists();
+    void testThemeStudioLeadsToSettings();
     void testScreenshots();
 
 private:
@@ -223,6 +242,8 @@ void TestGuiModernUI::initTestCase()
     QVERIFY(ModernUI::resolveStartupMode(QStringLiteral("modern"), result));
     QVERIFY(ModernUI::currentMode() == ModernUI::InterfaceMode::Modern);
 
+    // Prompts of the Modern UI are answered through MessageBox::setNextAnswer, as the standard ones
+    ModernUI::QuickMessageBox::setUseStandard(true);
     m_mainWindow.reset(new MainWindow());
     m_tabWidget = m_mainWindow->findChild<DatabaseTabWidget*>("tabWidget");
     m_mainWindow->resize(1280, 800);
@@ -707,7 +728,6 @@ void TestGuiModernUI::testEditorMultilineFields()
     };
     QTRY_VERIFY(findRows());
 
-
     // The whole value is loaded and shown on several lines
     auto codesInput = findItem(codesRow, "modernQuickFieldValue");
     QCOMPARE(codesInput->property("text").toString(), codes);
@@ -884,10 +904,10 @@ void TestGuiModernUI::testDatabaseTextIsPlainText()
                 }
             }
             const auto block = source.mid(match.capturedStart(), end - match.capturedStart());
-            QVERIFY2(block.contains(QStringLiteral("textFormat")),
-                     qPrintable(QStringLiteral("%1: Text without textFormat near offset %2")
-                                    .arg(name)
-                                    .arg(match.capturedStart())));
+            QVERIFY2(
+                block.contains(QStringLiteral("textFormat")),
+                qPrintable(
+                    QStringLiteral("%1: Text without textFormat near offset %2").arg(name).arg(match.capturedStart())));
             ++checked;
         }
     }
@@ -990,8 +1010,10 @@ void TestGuiModernUI::testRevealPolicyIsEnforcedInCpp()
 void TestGuiModernUI::testSecretInputsRequestKeyboardProtection()
 {
     // Secret inputs report their focus to the input guard (OSUtils::setUserInputProtection, as PasswordWidget)
-    auto guard = qobject_cast<ModernUI::QuickInputGuard*>(
-        ModernUI::QuickDatabaseView::sharedEngine()->rootContext()->contextProperty(QStringLiteral("inputGuard")).value<QObject*>());
+    auto guard = qobject_cast<ModernUI::QuickInputGuard*>(ModernUI::QuickDatabaseView::sharedEngine()
+                                                              ->rootContext()
+                                                              ->contextProperty(QStringLiteral("inputGuard"))
+                                                              .value<QObject*>());
     QVERIFY(guard);
     openEditor(QStringLiteral("Demo Bank"));
     quickView()->quickWidget()->setFocus();
@@ -1685,8 +1707,8 @@ void TestGuiModernUI::testTopBarActionsAndSearch()
     QVERIFY(actions.value(QStringLiteral("actionEntryNew")).toMap().value("enabled").toBool());
     QVERIFY(actions.value(QStringLiteral("actionLockDatabaseToolbar")).toMap().value("enabled").toBool());
     QVERIFY(chrome->searchEnabled());
-    QTRY_VERIFY(panel->rootItem()->isVisible());
-    QVERIFY(findItem(panel->rootItem(), QStringLiteral("modernQuickTopBar_actionEntryNew"))->isVisible());
+    // The toolbar only holds the tab strip: the search and New Entry are in the entry list of the view
+    QVERIFY(item("modernQuickNewEntry"));
 
     // New Entry triggers the existing action, which opens the QML editor
     chrome->trigger(QStringLiteral("actionEntryNew"));
@@ -1696,7 +1718,7 @@ void TestGuiModernUI::testTopBarActionsAndSearch()
     QTRY_VERIFY(!bridge()->editor());
 
     // Typing in the QML field searches through the existing SearchWidget
-    auto searchInput = findItem(panel->rootItem(), QStringLiteral("modernQuickSearch"));
+    auto searchInput = item("modernQuickSearch");
     QVERIFY(searchInput);
     chrome->setSearchText(QStringLiteral("Demo Bank"));
     QTRY_VERIFY(m_dbWidget->isSearchActive());
@@ -1744,6 +1766,188 @@ void TestGuiModernUI::testTopBarTabs()
     chrome->closeTab(1);
     QTRY_COMPARE(m_tabWidget->count(), 1);
     QTRY_COMPARE(chrome->tabs().size(), 1);
+}
+
+void TestGuiModernUI::testDatabasesAsMenuOrTabs()
+{
+    auto chrome = m_mainWindow->findChild<ModernUI::QuickChrome*>();
+    QVERIFY(chrome);
+    auto toolBar = m_mainWindow->findChild<QToolBar*>(QStringLiteral("toolBar"));
+    QVERIFY(toolBar);
+    QCOMPARE(ModernUI::QuickChrome::shared(), chrome);
+
+    // By default the open databases are a menu at the top of the sidebar, and the toolbar has no height
+    chrome->setDatabaseTabs(false);
+    QVERIFY(!chrome->databaseTabs());
+    QTRY_COMPARE(toolBar->height(), 0);
+    auto switcher = item("modernQuickSwitcherButton");
+    QVERIFY(switcher);
+    QTRY_COMPARE(item("modernQuickSwitcherName")->property("text").toString(),
+                 chrome->tabs().at(chrome->currentTab()).toMap().value("title").toString());
+
+    // As tabs: the strip takes the toolbar
+    chrome->setDatabaseTabs(true);
+    QTRY_VERIFY(toolBar->height() > 0);
+    chrome->setDatabaseTabs(false);
+    QTRY_COMPARE(toolBar->height(), 0);
+
+    // Only a path of the recent list can be opened from the menu
+    const int tabs = m_tabWidget->count();
+    chrome->openRecent(QStringLiteral("/nonexistent/not-in-the-list.kdbx"));
+    QCOMPARE(m_tabWidget->count(), tabs);
+}
+
+void TestGuiModernUI::testFavoritesAndSort()
+{
+    QVERIFY(bridge()->entryModel()->rowCount() > 0);
+    bridge()->selectEntry(0);
+    auto entry = m_dbWidget->currentSelectedEntry();
+    QVERIFY(entry);
+    const auto tag = ModernUI::QuickBridge::favoriteTag();
+    QVERIFY(!entry->tagList().contains(tag));
+    QVERIFY(!bridge()->entryFavorite());
+
+    // The star adds an ordinary tag to the entry
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickFavorite"), "clicked"));
+    QTRY_VERIFY(entry->tagList().contains(tag));
+    QVERIFY(bridge()->entryFavorite());
+    // ...which is shown as the star, not among the entry's tags
+    QVERIFY(!bridge()->entryTags().contains(tag));
+
+    // Favorites in the sidebar lists the entries with that tag
+    bridge()->showFavorites();
+    QTRY_VERIFY(bridge()->favoritesActive());
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 1);
+
+    bridge()->selectEntry(0);
+    bridge()->toggleFavorite();
+    QTRY_VERIFY(!entry->tagList().contains(tag));
+    bridge()->showAllEntries();
+    QTRY_VERIFY(bridge()->allEntriesActive());
+
+    // The order of the list is the order of the existing entry view
+    bridge()->setSort(QStringLiteral("title"), true);
+    QTRY_COMPARE(bridge()->sortKey(), QStringLiteral("title"));
+    QVERIFY(bridge()->sortDescending());
+    bridge()->setSort(QStringLiteral("title"), false);
+    QTRY_VERIFY(!bridge()->sortDescending());
+    // An unknown key changes nothing
+    bridge()->setSort(QStringLiteral("password"), false);
+    QCOMPARE(bridge()->sortKey(), QStringLiteral("title"));
+}
+
+void TestGuiModernUI::testNewDatabaseWizardIsCovered()
+{
+    // The wizard the tab widget creates for "New database" gets the Modern page over it when it is shown
+    QScopedPointer<NewDatabaseWizard> wizard(new NewDatabaseWizard(m_tabWidget));
+    wizard->show();
+    QPointer<ModernUI::QuickNewDatabase> session = wizard->findChild<ModernUI::QuickNewDatabase*>();
+    QVERIFY(session);
+    auto panel = wizard->findChild<QWidget*>(QStringLiteral("modernQuickNewDatabase"));
+    QVERIFY(panel);
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(panel->size(), wizard->size());
+    QCOMPARE(session->step(), 0);
+    QVERIFY(!session->initial().value(QStringLiteral("name")).toString().isEmpty());
+
+    // Each step goes through the standard page: its widgets get the values and the wizard goes on
+    QVERIFY(session->next({{QStringLiteral("name"), QStringLiteral("Synthetic")},
+                           {QStringLiteral("description"), QStringLiteral("Made by a test")}}));
+    QCOMPARE(session->step(), 1);
+    QCOMPARE(wizard->findChild<QLineEdit*>(QStringLiteral("databaseName"))->text(), QStringLiteral("Synthetic"));
+    // The encryption step mirrors the standard page, which holds the values
+    QVERIFY(!session->encryption().value(QStringLiteral("advanced")).toBool());
+    session->setAdvanced(true);
+    QVERIFY(session->encryption().value(QStringLiteral("advanced")).toBool());
+    QVERIFY(!session->encryption().value(QStringLiteral("kdfs")).toStringList().isEmpty());
+    session->setFormat(true);
+    QVERIFY(session->encryption().value(QStringLiteral("kdbx3")).toBool());
+    // KDBX 3 only has AES-KDF: no memory, no parallelism
+    QVERIFY(!session->encryption().value(QStringLiteral("argon2")).toBool());
+    session->setFormat(false);
+    session->setAdvanced(false);
+    QVERIFY(session->next({{QStringLiteral("decryptionTime"), 100}}));
+    QCOMPARE(session->step(), 2);
+
+    // The standard wizard takes over where the page does not go (key files, hardware keys)
+    session->useStandard({});
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!session->next({}));
+
+    session->cancel();
+    QTRY_VERIFY(!wizard->isVisible());
+}
+
+void TestGuiModernUI::testRootGroupHasItsOwnRow()
+{
+    // The tree starts at the groups inside the root group; the root group itself is the row above it
+    const auto root = bridge()->rootGroupIndex();
+    QVERIFY(root.isValid());
+    QCOMPARE(bridge()->rootGroupName(), m_dbWidget->database()->rootGroup()->name());
+    auto tree = item("modernQuickGroups");
+    QVERIFY(tree);
+    QTRY_COMPARE(tree->property("rootIndex").toModelIndex(), root);
+    QCOMPARE(item("modernQuickRootGroup")->property("text").toString(), m_dbWidget->database()->rootGroup()->name());
+
+    QVERIFY(QMetaObject::invokeMethod(item("modernQuickRootGroup"), "clicked"));
+    QTRY_VERIFY(bridge()->rootGroupSelected());
+    QCOMPARE(m_dbWidget->currentGroup(), m_dbWidget->database()->rootGroup());
+}
+
+void TestGuiModernUI::testGroupListsItsSubgroups()
+{
+    auto chrome = m_mainWindow->findChild<ModernUI::QuickChrome*>();
+    QVERIFY(chrome);
+    auto db = m_dbWidget->database();
+    // A group with one entry of its own and one in a subgroup
+    auto parent = new Group();
+    parent->setUuid(QUuid::createUuid());
+    parent->setName(QStringLiteral("Synthetic parent"));
+    parent->setParent(db->rootGroup());
+    auto child = new Group();
+    child->setUuid(QUuid::createUuid());
+    child->setName(QStringLiteral("Synthetic child"));
+    child->setParent(parent);
+    auto own = new Entry();
+    own->setUuid(QUuid::createUuid());
+    own->setTitle(QStringLiteral("Own entry"));
+    own->setGroup(parent);
+    auto nested = new Entry();
+    nested->setUuid(QUuid::createUuid());
+    nested->setTitle(QStringLiteral("Nested entry"));
+    nested->setGroup(child);
+
+    bridge()->setSort(QStringLiteral("title"), false);
+    chrome->setIncludeSubgroups(true);
+    m_dbWidget->findChild<GroupView*>()->setCurrentGroup(parent);
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 2);
+    QVERIFY(!m_dbWidget->isSearchActive());
+    // The row of the nested entry names its group; the other one does not
+    auto model = bridge()->entryModel();
+    const int subgroupRole = model->roleNames().key("subgroup");
+    const int titleRole = model->roleNames().key("title");
+    for (int row = 0; row < 2; ++row) {
+        const auto index = model->index(row, 0);
+        const bool isNested = index.data(titleRole).toString() == QStringLiteral("Nested entry");
+        QCOMPARE(index.data(subgroupRole).toString(), isNested ? QStringLiteral("Synthetic child") : QString());
+    }
+
+    // An entry added to the subgroup shows up; the option off gives the group's own entries
+    auto another = new Entry();
+    another->setUuid(QUuid::createUuid());
+    another->setTitle(QStringLiteral("Another nested entry"));
+    another->setGroup(child);
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 3);
+    chrome->setIncludeSubgroups(false);
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 1);
+    chrome->setIncludeSubgroups(true);
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 3);
+
+    // The subgroup itself, and the root group, list their own entries only
+    m_dbWidget->findChild<GroupView*>()->setCurrentGroup(child);
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), 2);
+    bridge()->selectRootGroup();
+    QTRY_COMPARE(bridge()->entryModel()->rowCount(), db->rootGroup()->entries().size());
 }
 
 void TestGuiModernUI::testStandaloneGenerator()
@@ -2318,8 +2522,7 @@ void TestGuiModernUI::testApplicationSettingsPages()
     for (const auto& value : bridge()->settings()->pages()) {
         pages << value.toMap().value("id").toString();
     }
-    QCOMPARE(pages,
-             QStringList({"general", "security", "browser", "ssh", "keeshare", "shortcuts"}));
+    QCOMPARE(pages, QStringList({"general", "security", "browser", "ssh", "keeshare", "shortcuts"}));
     QMetaObject::invokeMethod(item("modernQuickSettingsPage_browser"), "clicked");
     QCOMPARE(page->property("currentPage").toString(), QStringLiteral("browser"));
     QTRY_VERIFY(item("modernQuickSettings_browserEnabled"));
@@ -2511,8 +2714,10 @@ void TestGuiModernUI::testEntryColorsInList()
     QCOMPARE(model->index(row, 0).data(textRole).toString(), QString());
     entry->setForegroundColor(QStringLiteral("#AA0000"));
     entry->setBackgroundColor(QStringLiteral("#ffee00"));
-    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(textRole).toString(), QStringLiteral("#aa0000"));
-    QCOMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(), QStringLiteral("#ffee00"));
+    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(textRole).toString(),
+                 QStringLiteral("#aa0000"));
+    QCOMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(),
+             QStringLiteral("#ffee00"));
     entry->setBackgroundColor(QString());
     QTRY_COMPARE(model->index(rowOf(QStringLiteral("Demo Bank")), 0).data(backgroundRole).toString(), QString());
 
@@ -2524,13 +2729,16 @@ void TestGuiModernUI::testEntryColorsInList()
     QVERIFY(saveEditor());
     QCOMPARE(mastodon->foregroundColor(), QStringLiteral("#8b4513"));
     QCOMPARE(mastodon->backgroundColor(), QStringLiteral("#44ee44"));
-    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Mastodon")), 0).data(textRole).toString(), QStringLiteral("#8b4513"));
+    QTRY_COMPARE(model->index(rowOf(QStringLiteral("Mastodon")), 0).data(textRole).toString(),
+                 QStringLiteral("#8b4513"));
 
     // The row itself, at once: Entry does not announce a change of colors, the bridge does after a save
     QString shown;
     std::function<void(QQuickItem*)> walk = [&](QQuickItem* from) {
-        if (from->property("backgroundColor").isValid() && from->property("title").toString() == QLatin1String("Mastodon")) {
-            shown = from->property("backgroundColor").toString() + QLatin1Char('/') + from->property("textColor").toString();
+        if (from->property("backgroundColor").isValid()
+            && from->property("title").toString() == QLatin1String("Mastodon")) {
+            shown = from->property("backgroundColor").toString() + QLatin1Char('/')
+                    + from->property("textColor").toString();
         }
         for (auto child : from->childItems()) {
             walk(child);
@@ -2901,7 +3109,8 @@ void TestGuiModernUI::testTagColorsAndStyle()
     QCOMPARE(Appearance::current().tagStyle, ModernUI::TagStyle::Outline);
     QCOMPARE(Appearance::current().tagTint, ModernUI::TagTint::Accent);
     QCOMPARE(config()->get(Config::GUI_ModernTagStyle).toString(), QStringLiteral("outline"));
-    QTRY_COMPARE(ModernUI::QuickDatabaseView::sharedTheme()->property("tagStyle").toString(), QStringLiteral("outline"));
+    QTRY_COMPARE(ModernUI::QuickDatabaseView::sharedTheme()->property("tagStyle").toString(),
+                 QStringLiteral("outline"));
     const auto file = Appearance::current().toThemeFile(QStringLiteral("Tags"));
     auto loaded = Appearance::fromThemeFile(file);
     QVERIFY(loaded);
@@ -3098,7 +3307,8 @@ void TestGuiModernUI::testTooltipsArePlainText()
 
     // The component itself: markup stays text, and its image is never asked for
     const int blockedBefore = ModernUI::QuickDatabaseView::blockedRequests();
-    QQmlComponent component(ModernUI::QuickDatabaseView::sharedEngine(), QUrl(QStringLiteral("qrc:/modernquick/PlainToolTip.qml")));
+    QQmlComponent component(ModernUI::QuickDatabaseView::sharedEngine(),
+                            QUrl(QStringLiteral("qrc:/modernquick/PlainToolTip.qml")));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     QScopedPointer<QObject> tip(component.create(quickView()->quickWidget()->rootContext()));
     QVERIFY(tip);
@@ -3133,10 +3343,8 @@ void TestGuiModernUI::testIndirectPlaceholdersStayMasked()
 
     QStringList shown{bridge()->entryTitle(), bridge()->entryUsername(), bridge()->entryUrl(), bridge()->entryNotes()};
     shown += qmlStringValues();
-    const QStringList secrets{password,
-                              password.toUpper(),
-                              QString::fromLatin1(password.toUtf8().toBase64()),
-                              attribute};
+    const QStringList secrets{
+        password, password.toUpper(), QString::fromLatin1(password.toUtf8().toBase64()), attribute};
     for (const auto& value : shown) {
         for (const auto& secret : secrets) {
             QVERIFY2(!value.contains(secret), qPrintable(value.left(80)));
@@ -3303,7 +3511,8 @@ void TestGuiModernUI::testTotpCodeBeforeSaving()
     QVERIFY(!code->property("visible").toBool());
     QMetaObject::invokeMethod(item("modernQuickEditorTotpTest"), "clicked");
     QTRY_VERIFY(!code->property("text").toString().isEmpty());
-    const auto settings = Totp::createSettings(QStringLiteral("JBSWY3DPEHPK3PXP"), Totp::DEFAULT_DIGITS, Totp::DEFAULT_STEP);
+    const auto settings =
+        Totp::createSettings(QStringLiteral("JBSWY3DPEHPK3PXP"), Totp::DEFAULT_DIGITS, Totp::DEFAULT_STEP);
     auto expected = Totp::generateTotp(settings);
     auto shown = code->property("text").toString().remove(QLatin1Char(' '));
     if (shown != expected) {
@@ -3404,7 +3613,8 @@ void TestGuiModernUI::testActiveTagIsMarked()
 // The Classic unlock opens on a search for expiring entries; here it becomes a notice over all entries
 void TestGuiModernUI::testExpiringNoticeOnUnlock()
 {
-    QVERIFY(config()->get(Config::GUI_ShowExpiredEntriesOnDatabaseUnlock).toBool());
+    // Off for the other tests (init()); this one is about that setting
+    config()->set(Config::GUI_ShowExpiredEntriesOnDatabaseUnlock, true);
     emit m_dbWidget->requestSearch(QStringLiteral("is:expired-3"));
     QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QStringLiteral("is:expired-3"));
     const int expiring = bridge()->entryModel()->rowCount();
@@ -3418,6 +3628,7 @@ void TestGuiModernUI::testExpiringNoticeOnUnlock()
     QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QStringLiteral("is:expired-3"));
     QCOMPARE(bridge()->expiringCount(), 0);
     bridge()->showAllEntries();
+    config()->set(Config::GUI_ShowExpiredEntriesOnDatabaseUnlock, false);
 }
 
 void TestGuiModernUI::testUndoAfterDelete()
@@ -3441,6 +3652,53 @@ void TestGuiModernUI::testUndoAfterDelete()
     bridge()->dismissRecycled();
     bridge()->undoRecycle();
     QVERIFY(entry->group() != home);
+}
+
+// A database can carry its own look: kept in its custom data, applied to its view only
+void TestGuiModernUI::testDatabaseHasItsOwnStyle()
+{
+    auto viewTheme = [this] {
+        auto context = QQmlEngine::contextForObject(quickView()->rootItem());
+        return context ? qobject_cast<ModernUI::QuickTheme*>(
+                             context->contextProperty(QStringLiteral("theme")).value<QObject*>())
+                       : nullptr;
+    };
+    auto shared = ModernUI::QuickDatabaseView::sharedTheme();
+    QVERIFY(viewTheme() && viewTheme() != shared);
+    QCOMPARE(viewTheme()->main().accent, shared->main().accent);
+    const auto db = m_dbWidget->database();
+    QVERIFY(!ModernUI::DatabaseStyle::read(db).isSet());
+
+    bridge()->openAppearance();
+    auto editor = bridge()->appearance();
+    QVERIFY(editor && editor->databaseAvailable() && !editor->databaseScope());
+    const auto applicationAccent = ModernUI::Appearance::current().accent;
+    const auto other = applicationAccent == QLatin1String("violet") ? QStringLiteral("blue") : QStringLiteral("violet");
+
+    // Only this database: the application's appearance stays as it was
+    editor->setDatabaseScope(true);
+    editor->setAccent(other);
+    editor->setDensity(QStringLiteral("compact"));
+    QCOMPARE(ModernUI::Appearance::current().accent, applicationAccent);
+    const auto style = ModernUI::DatabaseStyle::read(db);
+    QVERIFY(style.appearance.has_value());
+    QCOMPARE(style.appearance->accent, other);
+    QTRY_VERIFY(viewTheme()->main().accent != shared->main().accent);
+    QVERIFY(viewTheme()->entryRowHeight() < shared->entryRowHeight());
+    QVERIFY(db->isModified());
+
+    // Its own light or dark
+    const bool appDark = shared->dark();
+    editor->setMode(appDark ? QStringLiteral("light") : QStringLiteral("dark"));
+    QTRY_COMPARE(viewTheme()->dark(), !appDark);
+    QCOMPARE(shared->dark(), appDark);
+
+    // Removed: back to the application's
+    editor->removeDatabaseStyle();
+    QVERIFY(!ModernUI::DatabaseStyle::read(db).isSet());
+    QTRY_COMPARE(viewTheme()->main().accent, shared->main().accent);
+    QCOMPARE(viewTheme()->dark(), appDark);
+    bridge()->closePage();
 }
 
 void TestGuiModernUI::testScreenshots()
@@ -3541,8 +3799,8 @@ void TestGuiModernUI::testScreenshots()
                 QMetaObject::invokeMethod(item(QStringLiteral("modernQuickSettingsPage_%1").arg(settingsPage)),
                                           "clicked");
                 QTest::qWait(300);
-                QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(
-                    QStringLiteral("quick-settings-%1-%2.png").arg(settingsPage, theme))));
+                QVERIFY(m_mainWindow->grab().save(
+                    QDir(dir).absoluteFilePath(QStringLiteral("quick-settings-%1-%2.png").arg(settingsPage, theme))));
             }
         }
         bridge()->closePage();
@@ -3668,7 +3926,8 @@ void TestGuiModernUI::testScreenshots()
                                           Q_ARG(QVariant, QPointF(120, 10)));
             }
             QTest::qWait(400);
-            QVERIFY(m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-tags-%1.png").arg(theme))));
+            QVERIFY(
+                m_mainWindow->grab().save(QDir(dir).absoluteFilePath(QStringLiteral("quick-tags-%1.png").arg(theme))));
             if (menu) {
                 QMetaObject::invokeMethod(menu, "close");
             }
@@ -3696,6 +3955,203 @@ void TestGuiModernUI::testScreenshots()
         }
         bridge()->closePage();
     }
+}
+
+void TestGuiModernUI::testStartScreenWithNoDatabase()
+{
+    auto chrome = m_mainWindow->findChild<ModernUI::QuickChrome*>();
+    QVERIFY(chrome);
+    auto start = m_mainWindow->findChild<ModernUI::QuickStartScreen*>();
+    QVERIFY(start);
+    auto panel = m_mainWindow->findChild<QWidget*>(QStringLiteral("modernQuickStart"));
+    QVERIFY(panel);
+    QVERIFY(!panel->isVisible());
+
+    // A single database has its tab too, with the close button
+    QCOMPARE(chrome->tabs().size(), 1);
+    const auto path = m_dbFile.fileName();
+    m_dbWidget->database()->markAsClean();
+    chrome->closeTab(0);
+    QTRY_COMPARE(m_tabWidget->count(), 0);
+    m_dbWidget = nullptr;
+
+    // No database: the start page, with the database just closed in the recent list
+    QTRY_VERIFY(panel->isVisible());
+    auto recentPaths = [start] {
+        QStringList paths;
+        for (const auto& item : start->recent()) {
+            paths << item.toMap().value(QStringLiteral("path")).toString();
+        }
+        return paths;
+    };
+    QTRY_VERIFY(recentPaths().contains(path));
+
+    // A path that is not in the list is never opened
+    start->openRecent(QStringLiteral("/not/in/the/list.kdbx"));
+    QApplication::processEvents();
+    QCOMPARE(m_tabWidget->count(), 0);
+
+    // Forgetting only edits the list
+    start->forgetRecent(path);
+    QTRY_VERIFY(!recentPaths().contains(path));
+    QVERIFY(QFile::exists(path));
+    start->openRecent(path);
+    QApplication::processEvents();
+    QCOMPARE(m_tabWidget->count(), 0);
+
+    // Opening from the list goes through the standard welcome page
+    auto all = config()->get(Config::LastDatabases).toStringList();
+    all.prepend(path);
+    config()->set(Config::LastDatabases, all);
+    QTRY_VERIFY(recentPaths().contains(path));
+    start->openRecent(path);
+    QTRY_COMPARE(m_tabWidget->count(), 1);
+    QTRY_VERIFY(!panel->isVisible());
+}
+
+// The database password is typed into a SecretInput: QML has no way to read it, and the hidden standard
+// field (which does the unlocking) follows it both ways.
+void TestGuiModernUI::testUnlockPasswordStaysOutOfQml()
+{
+    QVERIFY(m_dbWidget->lock());
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    auto panel = m_dbWidget->findChild<ModernUI::QuickPanel*>(QStringLiteral("modernQuickUnlock"));
+    QVERIFY(panel);
+    QTRY_VERIFY(panel->isVisible());
+    auto input = qobject_cast<ModernUI::SecretInput*>(findItem(panel->rootItem(), "modernQuickUnlockPassword"));
+    QVERIFY(input);
+    auto standard = m_dbWidget->findChild<PasswordWidget*>(QStringLiteral("editPassword"));
+    QVERIFY(standard);
+
+    input->forceActiveFocus();
+    for (const auto c : QStringLiteral("wrong horse")) {
+        QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+        QCoreApplication::sendEvent(input, &press);
+    }
+    QCOMPARE(input->length(), 11);
+    QCOMPARE(standard->text(), QStringLiteral("wrong horse"));
+
+    // No property or invokable method of the item gives the text
+    QVERIFY(!input->property("text").isValid());
+    QVERIFY(!input->property("secret").isValid());
+    const auto meta = input->metaObject();
+    for (int i = 0; i < meta->propertyCount(); ++i) {
+        const auto value = meta->property(i).read(input);
+        if (value.typeId() == QMetaType::QString) {
+            QVERIFY2(!value.toString().contains(QStringLiteral("horse")), meta->property(i).name());
+        }
+    }
+    for (int i = QQuickPaintedItem::staticMetaObject.methodCount(); i < meta->methodCount(); ++i) {
+        const auto method = meta->method(i);
+        QVERIFY2(method.returnType() == QMetaType::Void, method.methodSignature().constData());
+        QVERIFY2(method.parameterCount() == 0, method.methodSignature().constData());
+    }
+    // Nor do input methods get it, and copy and cut are refused
+    QVERIFY(input->inputMethodQuery(Qt::ImSurroundingText).toString().isEmpty());
+    QVERIFY(input->inputMethodQuery(Qt::ImCurrentSelection).toString().isEmpty());
+    QApplication::clipboard()->setText(QStringLiteral("untouched"));
+    input->selectAll();
+    for (const auto key : {Qt::Key_C, Qt::Key_X}) {
+        QKeyEvent press(QEvent::KeyPress, key, Qt::ControlModifier);
+        QCoreApplication::sendEvent(input, &press);
+    }
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("untouched"));
+    QCOMPARE(input->length(), 11);
+
+    // The standard field clearing itself (after unlocking, on its hide timer) clears the input
+    standard->clear();
+    QTRY_COMPARE(input->length(), 0);
+
+    // Unlocking with what was typed
+    for (const auto c : QStringLiteral("a")) {
+        QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+        QCoreApplication::sendEvent(input, &press);
+    }
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QCoreApplication::sendEvent(input, &enter);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_dbWidget->isLocked(), 15000);
+    QTRY_COMPARE(input->length(), 0);
+}
+
+// Theme studio: the mock-up beside the appearance settings leads to the setting that styles the part clicked
+void TestGuiModernUI::testThemeStudioLeadsToSettings()
+{
+    bridge()->openAppearance();
+    QTRY_VERIFY(item("modernQuickAppearance"));
+    auto page = item("modernQuickAppearance");
+    if (!page->property("wide").toBool()) {
+        QSKIP("The window is too narrow here for the two panes");
+    }
+    auto studio = item("modernQuickAppearanceStudio");
+    QVERIFY(studio && studio->isVisible());
+    auto mock = item("modernQuickAppearanceMock");
+    QVERIFY(mock);
+    QVERIFY(mock->property("interactive").toBool());
+
+    // A part styled by an area color opens "Customize colors" and points at that area
+    auto customize = item("modernQuickAppearanceCustomize");
+    QVERIFY(customize);
+    QVERIFY(!customize->property("expanded").toBool());
+    QMetaObject::invokeMethod(mock, "picked", Q_ARG(QString, QStringLiteral("area:sidebar")));
+    QTRY_VERIFY(customize->property("expanded").toBool());
+    QCOMPARE(page->property("flash").toString(), QStringLiteral("area:sidebar"));
+    auto flick = item("modernQuickAppearanceFlick");
+    QVERIFY(flick);
+    QTRY_VERIFY(flick->property("contentY").toReal() > 0);
+
+    // The other scene shows an entry being edited, with the same sample data
+    QMetaObject::invokeMethod(
+        item("modernQuickAppearanceScene"), "activated", Q_ARG(QString, QStringLiteral("editor")));
+    QTRY_COMPARE(mock->property("scene").toString(), QStringLiteral("editor"));
+
+    QMetaObject::invokeMethod(item("modernQuickAppearanceDone"), "clicked");
+    QTRY_VERIFY(!item("modernQuickAppearance"));
+}
+
+// An icon name with no file draws nothing, silently: every name the QML files use must exist
+void TestGuiModernUI::testEveryIconExists()
+{
+    QDir sources(QStringLiteral(":/modernquick"));
+    const auto files = sources.entryList({QStringLiteral("*.qml")});
+    QVERIFY(files.size() > 20);
+    const QRegularExpression quoted(QStringLiteral("\"([a-z0-9-]+)\""));
+    const QRegularExpression iconName(QStringLiteral("\\biconName:\\s*(.*)$"));
+    const QRegularExpression plainName(QStringLiteral("(?<![A-Za-z.])name:\\s*([^;}]*)"));
+    int checked = 0;
+    for (const auto& fileName : files) {
+        QFile file(sources.filePath(fileName));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        int iconBlock = 0;
+        for (const auto& line : lines) {
+            QStringList expressions;
+            if (const auto match = iconName.match(line); match.hasMatch()) {
+                expressions << match.captured(1);
+            }
+            // ModernIcon { name: ... }, on one line or over the next few
+            if (line.contains(QStringLiteral("ModernIcon {"))) {
+                iconBlock = 8;
+            }
+            if (iconBlock > 0) {
+                if (const auto match = plainName.match(line); match.hasMatch()) {
+                    expressions << match.captured(1);
+                    iconBlock = 0;
+                } else if (--iconBlock > 0 && line.trimmed() == QLatin1String("}")) {
+                    iconBlock = 0;
+                }
+            }
+            for (const auto& expression : expressions) {
+                auto names = quoted.globalMatch(expression);
+                while (names.hasNext()) {
+                    const auto icon = names.next().captured(1);
+                    ++checked;
+                    QVERIFY2(QFile::exists(QStringLiteral(":/modernui/icons/%1.svg").arg(icon)),
+                             qPrintable(QStringLiteral("%1: icon \"%2\" has no file").arg(fileName, icon)));
+                }
+            }
+        }
+    }
+    QVERIFY(checked > 100);
 }
 
 int main(int argc, char* argv[])

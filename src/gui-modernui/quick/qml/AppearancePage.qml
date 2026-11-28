@@ -29,16 +29,54 @@ Rectangle {
 
     Keys.onEscapePressed: view.appearance.close()
 
+    // Theme studio: with room for it, a live mock-up of the application stands beside the settings and its
+    // parts lead to the setting that styles them. Narrow windows keep the single column with a small preview.
+    readonly property bool wide: width >= 900
+    readonly property int settingsWidth: 460
+    property string scene: "main"
+    // The setting last asked for from the mock-up ("accent", "layout", "area:sidebar"...), outlined for a moment
+    property string flash
+    function focusControl(target) {
+        const area = target.indexOf("area:") === 0
+        if (area)
+            customColors.expanded = true
+        view.flash = target
+        flashTimer.restart()
+        // After the section has opened and the column has been laid out again
+        scrollTimer.target = target
+        scrollTimer.restart()
+    }
+    function scrollToControl(target) {
+        let item = null
+        if (target.indexOf("area:") === 0) {
+            item = areaRows
+        } else {
+            for (let i = 0; i < content.children.length; ++i) {
+                if (content.children[i].key === target)
+                    item = content.children[i]
+            }
+        }
+        if (!item)
+            return
+        const y = item.mapToItem(content, 0, 0).y + content.y - 16
+        flick.contentY = Math.max(0, Math.min(y, Math.max(0, flick.contentHeight - flick.height)))
+    }
+    Timer { id: flashTimer; interval: 2200; onTriggered: view.flash = "" }
+    Timer { id: scrollTimer; property string target; interval: 240; onTriggered: view.scrollToControl(target) }
+
     component Card: Rectangle {
         id: card
         property string title
         property string subtitle
+        // Name the mock-up uses to point at this card
+        property string key
+        readonly property bool flashing: key.length > 0 && view.flash === key
         default property alias rows: cardColumn.data
         Layout.fillWidth: true
         radius: theme.radiusLg + 2
         color: view.pal.surface
-        border.width: 1
-        border.color: view.pal.border
+        border.width: flashing ? 2 : 1
+        border.color: flashing ? view.pal.focusRing : view.pal.border
         implicitHeight: cardColumn.implicitHeight + 32
         ColumnLayout {
             id: cardColumn
@@ -283,16 +321,77 @@ Rectangle {
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: view.pal.border }
     }
 
+    // ---- Studio: the mock-up, live
+    Item {
+        id: studio
+        objectName: "modernQuickAppearanceStudio"
+        visible: view.wide
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        width: view.width - view.settingsWidth
+
+        RowLayout {
+            id: studioHeader
+            x: 24
+            y: 16
+            width: parent.width - 36
+            spacing: 12
+            Segmented {
+                objectName: "modernQuickAppearanceScene"
+                pal: view.pal
+                value: view.scene
+                options: [{ value: "main", label: qsTr("Main window") }, { value: "editor", label: qsTr("Editing an entry") }]
+                onActivated: (v) => view.scene = v
+            }
+            Text {
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                text: qsTr("Click any part of the preview to change it")
+                font: theme.captionFont
+                color: view.pal.textSecondary
+            }
+        }
+        ThemePreview {
+            objectName: "modernQuickAppearanceMock"
+            anchors.top: studioHeader.bottom
+            anchors.topMargin: 14
+            anchors.left: parent.left
+            anchors.leftMargin: 24
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 24
+            radius: theme.radiusLg + 2
+            color: "transparent"
+            captioned: false
+            interactive: true
+            scene: view.scene
+            onPicked: (target) => view.focusControl(target)
+        }
+    }
+    Rectangle {
+        visible: view.wide
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        x: flick.x - 1
+        width: 1
+        color: view.pal.border
+    }
+
     Flickable {
         id: flick
         objectName: "modernQuickAppearanceFlick"
         anchors.top: topBar.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
         anchors.bottom: parent.bottom
+        x: view.wide ? view.width - view.settingsWidth : 0
+        width: view.wide ? view.settingsWidth : view.width
         contentHeight: content.implicitHeight + 40
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        Behavior on contentY { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         ColumnLayout {
@@ -306,8 +405,40 @@ Rectangle {
                 text: qsTr("Changes apply immediately. Text contrast is always kept readable.")
             }
 
+            // What is being styled: every database, or only the one that is open (kept inside its file)
+            Card {
+                objectName: "modernQuickAppearanceScope"
+                visible: view.appearance.databaseAvailable
+                title: qsTr("Applies to")
+                subtitle: view.appearance.databaseScope
+                          ? qsTr("Only this database. Its style is saved inside the database file and follows it to other computers.")
+                          : qsTr("Every database that has no style of its own.")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Segmented {
+                        objectName: "modernQuickAppearanceScopeChoice"
+                        pal: view.pal
+                        value: view.appearance.databaseScope ? "database" : "application"
+                        options: [{ value: "application", label: qsTr("All databases") },
+                                  { value: "database", label: qsTr("Only this database") }]
+                        onActivated: (v) => view.appearance.databaseScope = (v === "database")
+                    }
+                    Item { Layout.fillWidth: true }
+                    TextButton {
+                        objectName: "modernQuickAppearanceScopeRemove"
+                        visible: view.appearance.databaseHasStyle
+                        text: qsTr("Remove this database's style")
+                        iconName: "trash"
+                        pal: view.pal
+                        onClicked: { view.appearance.removeDatabaseStyle(); view.appearance.databaseScope = false }
+                    }
+                }
+            }
+
             // Live preview with synthetic entries: shows density, avatars, the second line and corners
             Rectangle {
+                visible: !view.wide
                 Layout.fillWidth: true
                 implicitHeight: 290
                 radius: theme.radiusLg + 2
@@ -319,13 +450,14 @@ Rectangle {
             }
 
             Card {
+                key: "mode"
                 title: qsTr("Mode")
                 subtitle: qsTr("Light and dark colors are customized separately; changes apply to the mode in use.")
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
                     Repeater {
-                        model: [{ value: "auto", label: qsTr("System") }, { value: "light", label: qsTr("Light") },
+                        model: [{ value: "auto", label: view.appearance.databaseScope ? qsTr("As the application") : qsTr("System") }, { value: "light", label: qsTr("Light") },
                                 { value: "dark", label: qsTr("Dark") }]
                         delegate: Tile {
                             id: modeTile
@@ -379,6 +511,7 @@ Rectangle {
 
             Card {
                 objectName: "modernQuickAppearanceThemes"
+                key: "theme"
                 title: qsTr("Theme")
                 subtitle: view.appearance.editingDark ? qsTr("Colors for dark mode") : qsTr("Colors for light mode")
                 GridLayout {
@@ -425,6 +558,7 @@ Rectangle {
             }
 
             Card {
+                key: "accent"
                 title: qsTr("Accent color")
                 subtitle: qsTr("Buttons, selection and links.")
                 Flow {
@@ -463,12 +597,31 @@ Rectangle {
             }
 
             Card {
+                key: "layout"
                 title: qsTr("Layout")
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
                     rowSpacing: 12
                     columnSpacing: 12
+                    // A preference of the window, not of the theme: the same for every database
+                    Text { textFormat: Text.PlainText; text: qsTr("Open databases"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Segmented {
+                        objectName: "modernQuickAppearanceDatabases"
+                        pal: view.pal
+                        value: chrome.databaseTabs ? "tabs" : "menu"
+                        options: [{ value: "menu", label: qsTr("Menu") }, { value: "tabs", label: qsTr("Tabs") }]
+                        onActivated: (v) => chrome.databaseTabs = (v === "tabs")
+                    }
+                    Text { textFormat: Text.PlainText; text: qsTr("Include subgroups"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    Toggle {
+                        objectName: "modernQuickAppearanceSubgroups"
+                        Layout.alignment: Qt.AlignRight
+                        pal: view.pal
+                        checked: chrome.includeSubgroups
+                        Accessible.name: qsTr("A group lists the entries of its subgroups too")
+                        onToggled: chrome.includeSubgroups = checked
+                    }
                     Text { textFormat: Text.PlainText; text: qsTr("Density"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Segmented {
                         objectName: "modernQuickAppearanceDensity"
@@ -495,7 +648,7 @@ Rectangle {
                         options: [{ value: "initials", label: qsTr("Initials") }, { value: "icons", label: qsTr("Icons") }]
                         onActivated: (v) => view.appearance.setAvatarStyle(v)
                     }
-                    Text { textFormat: Text.PlainText; text: qsTr("Username under the title"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Username under the title"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     Toggle {
                         objectName: "modernQuickAppearanceSecondaryLine"
                         text: qsTr("Username under the title")
@@ -508,6 +661,7 @@ Rectangle {
 
             Card {
                 objectName: "modernQuickAppearanceTags"
+                key: "tags"
                 title: qsTr("Tags")
                 subtitle: qsTr("Right-click a tag in the sidebar to give it its own color. Tag colors are saved in the database.")
                 GridLayout {
@@ -644,6 +798,7 @@ Rectangle {
                         color: view.pal.cardText
                     }
                     Column {
+                        id: areaRows
                         Layout.fillWidth: true
                         Repeater {
                             model: view.appearance.areas
@@ -652,6 +807,17 @@ Rectangle {
                                 required property var modelData
                                 width: parent ? parent.width : 0
                                 height: 44
+                                // Pointed at from the mock-up
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: -8
+                                    anchors.rightMargin: -8
+                                    visible: view.flash === "area:" + areaRow.modelData.id
+                                    radius: theme.radiusMd
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: view.pal.focusRing
+                                }
                                 Rectangle {
                                     id: chip
                                     anchors.verticalCenter: parent.verticalCenter
@@ -772,8 +938,8 @@ Rectangle {
                             onTextEdited: view.appearance.themeName = text
                         }
                     }
-                    TextButton { text: qsTr("Import…"); pal: view.pal; onClicked: view.appearance.importTheme() }
-                    TextButton { text: qsTr("Export…"); pal: view.pal; onClicked: view.appearance.exportTheme() }
+                    TextButton { visible: !view.appearance.databaseScope; text: qsTr("Import…"); pal: view.pal; onClicked: view.appearance.importTheme() }
+                    TextButton { visible: !view.appearance.databaseScope; text: qsTr("Export…"); pal: view.pal; onClicked: view.appearance.exportTheme() }
                 }
                 Caption {
                     visible: view.appearance.message.length > 0

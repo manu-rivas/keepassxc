@@ -29,6 +29,7 @@ class QQuickItem;
 namespace ModernUI
 {
     class QuickPanel;
+    class SecretInput;
 
     /**
      * Unlock screen of the Modern UI (context property "unlock" of UnlockScreen.qml).
@@ -40,9 +41,10 @@ namespace ModernUI
      * YubiKey polling, the "empty password" and version prompts, remembered key files and the form clearing
      * on hide are all upstream code, unchanged.
      *
-     * Secrets: the password lives in the QML text input and in the hidden standard field, exactly as long as
-     * it lives in the standard field in the Classic UI (cleared on success, on lock and by the hide timer; the
-     * QML input follows). It is never a QML property, never returned to QML and never logged. The key file
+     * Secrets: the password is typed into a SecretInput (a C++ item whose text QML cannot read, kept in one
+     * buffer that is wiped) and lives in the hidden standard field exactly as long as it does in the Classic
+     * UI (cleared on success, on lock and by the hide timer; the input follows). It is never a QML property,
+     * never returned to QML and never logged. The key file
      * path is masked in the standard UI and is not exposed either (only whether one is set).
      *
      * state: {title, fileName, icon (database icon number or -1), color, quickUnlock, quickUnlockText,
@@ -62,7 +64,7 @@ namespace ModernUI
 
         QVariantMap state() const;
 
-        // The QML password input, registered once; its text is mirrored into the hidden standard field
+        // The password input (a SecretInput), registered once; its text is mirrored into the hidden standard field
         Q_INVOKABLE void setPasswordInput(QQuickItem* input);
         Q_INVOKABLE void passwordEdited();
         Q_INVOKABLE void unlock();
@@ -94,7 +96,7 @@ namespace ModernUI
         template <typename T> T* child(const char* name) const;
 
         QPointer<DatabaseOpenWidget> m_openWidget;
-        QPointer<QQuickItem> m_passwordInput;
+        QPointer<SecretInput> m_passwordInput;
         QuickPanel* m_panel = nullptr;
         QVariantMap m_state;
         bool m_refreshPending = false;

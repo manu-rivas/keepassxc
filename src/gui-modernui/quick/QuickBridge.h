@@ -64,11 +64,21 @@ namespace ModernUI
         Q_PROPERTY(QItemSelectionModel* groupSelectionModel READ groupSelectionModel CONSTANT)
         Q_PROPERTY(QAbstractItemModel* tagModel READ tagModel CONSTANT)
         Q_PROPERTY(QString databaseName READ databaseName NOTIFY databaseChanged)
+        // The root group is not a row of the group tree (its groups are the first level): it has a row of
+        // its own above them, for the entries that are in no group
+        Q_PROPERTY(QString rootGroupName READ rootGroupName NOTIFY databaseChanged)
+        Q_PROPERTY(bool rootGroupSelected READ rootGroupSelected NOTIFY listChanged)
         Q_PROPERTY(QString listTitle READ listTitle NOTIFY listChanged)
         Q_PROPERTY(bool searchActive READ searchActive NOTIFY listChanged)
         Q_PROPERTY(bool allEntriesActive READ allEntriesActive NOTIFY listChanged)
         // Row of the tag or saved search the list shows right now, -1 for none
         Q_PROPERTY(int activeTagRow READ activeTagRow NOTIFY listChanged)
+        // The list shows the favorites (entries with the tag "Favorite")
+        Q_PROPERTY(bool favoritesActive READ favoritesActive NOTIFY listChanged)
+        // Order of the list: "title" | "username" | "group" | "modified" | "created" | "manual" (as stored in the
+        // group) | "other" (a column only the Classic table has)
+        Q_PROPERTY(QString sortKey READ sortKey NOTIFY sortChanged)
+        Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sortChanged)
         // Entries that have expired or expire soon, found when the database was unlocked (0: no notice)
         Q_PROPERTY(int expiringCount READ expiringCount NOTIFY expiringChanged)
         // Entries just moved to the recycle bin that can still be put back (0: no notice)
@@ -81,7 +91,9 @@ namespace ModernUI
         Q_PROPERTY(QString entryUsername READ entryUsername NOTIFY currentChanged)
         Q_PROPERTY(QString entryUrl READ entryUrl NOTIFY currentChanged)
         Q_PROPERTY(QString entryNotes READ entryNotes NOTIFY currentChanged)
+        // Without the favorite tag, which is shown as a star
         Q_PROPERTY(QStringList entryTags READ entryTags NOTIFY currentChanged)
+        Q_PROPERTY(bool entryFavorite READ entryFavorite NOTIFY currentChanged)
         // Colors chosen for tags {tag: "#rrggbb"} (database custom data KPXC_MODERNUI_TAG_COLORS)
         Q_PROPERTY(QVariantMap tagColors READ tagColors NOTIFY databaseChanged)
         Q_PROPERTY(QString entryExpiry READ entryExpiry NOTIFY currentChanged)
@@ -123,10 +135,18 @@ namespace ModernUI
         QItemSelectionModel* groupSelectionModel() const;
         QAbstractItemModel* tagModel() const;
         QString databaseName() const;
+        QString rootGroupName() const;
+        bool rootGroupSelected() const;
         QString listTitle() const;
         bool searchActive() const;
         bool allEntriesActive() const;
         int activeTagRow() const;
+        bool favoritesActive() const;
+        QString sortKey() const;
+        bool sortDescending() const;
+        bool entryFavorite() const;
+        // The tag that marks a favorite: an ordinary tag, so the database stays readable everywhere
+        static QString favoriteTag();
         int expiringCount() const;
         int recycledCount() const;
         int currentRow() const;
@@ -183,7 +203,15 @@ namespace ModernUI
         Q_INVOKABLE void newEntry();
         Q_INVOKABLE void newGroup();
         Q_INVOKABLE void lock();
+        // Index of the root group in groupModel (invalid without a database)
+        Q_INVOKABLE QModelIndex rootGroupIndex() const;
+        Q_INVOKABLE void selectRootGroup();
         Q_INVOKABLE void showAllEntries();
+        Q_INVOKABLE void showFavorites();
+        // Adds the favorite tag to the selected entry, or removes it
+        Q_INVOKABLE void toggleFavorite();
+        // key: "title" | "username" | "group" | "modified" | "created" (sorts the existing entry view)
+        Q_INVOKABLE void setSort(const QString& key, bool descending);
         Q_INVOKABLE void showExpiring();
         Q_INVOKABLE void dismissExpiring();
         Q_INVOKABLE void undoRecycle();
@@ -229,6 +257,7 @@ namespace ModernUI
     signals:
         void databaseChanged();
         void listChanged();
+        void sortChanged();
         void expiringChanged();
         void recycledChanged();
         void currentChanged();
@@ -253,6 +282,14 @@ namespace ModernUI
         bool selectRow(int row);
         void triggerAction(const char* objectName);
         void emitCurrentChanged();
+        // The entries of the subgroups of the selected group, listed with its own (see .cpp)
+        void listSubgroups();
+        QList<Entry*> listedEntries() const;
+        bool m_listingSubgroups = false;
+        bool m_subgroupsPending = false;
+        QPointer<Group> m_subgroupsOf;
+        QPointer<Entry> m_currentBeforeReset;
+        bool m_resetSeen = false;
         void startEditor(QuickEntryEditor* editor);
         void onSelectionWhileEditing();
         void onGroupSelectionWhileEditing();

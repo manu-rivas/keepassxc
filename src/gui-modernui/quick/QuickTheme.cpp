@@ -63,15 +63,29 @@ namespace ModernUI
 
     void QuickTheme::refresh()
     {
-        const auto theme = Theme::current();
+        const auto& look = appearance();
+        const bool dark = m_darkOverride ? *m_darkOverride : Theme::applicationDark();
+        const auto theme = Theme::current(look, dark);
         m_dark = theme.isDark();
         m_main = QuickPalette::fromTheme(theme, false);
         // Panel colors customized in the Appearance panel get their derived theme (as in the Widgets UI)
-        m_sidebar = QuickPalette::fromTheme(Theme::forPanel(ColorRole::Sidebar), true);
-        m_list = QuickPalette::fromTheme(Theme::forPanel(ColorRole::List), false);
-        m_details = QuickPalette::fromTheme(Theme::forPanel(ColorRole::Details), false);
+        m_sidebar = QuickPalette::fromTheme(Theme::forPanel(ColorRole::Sidebar, look, dark), true);
+        m_list = QuickPalette::fromTheme(Theme::forPanel(ColorRole::List, look, dark), false);
+        m_details = QuickPalette::fromTheme(Theme::forPanel(ColorRole::Details, look, dark), false);
         ++m_revision;
         emit changed();
+    }
+
+    void QuickTheme::setOverride(const std::optional<Appearance>& appearance, std::optional<bool> dark)
+    {
+        m_appearance = appearance;
+        m_darkOverride = dark;
+        refresh();
+    }
+
+    const Appearance& QuickTheme::appearance() const
+    {
+        return m_appearance ? *m_appearance : Appearance::current();
     }
 
     bool QuickTheme::dark() const
@@ -106,42 +120,42 @@ namespace ModernUI
 
     int QuickTheme::radiusSm() const
     {
-        return Appearance::current().radius(Metrics::RadiusSm);
+        return appearance().radius(Metrics::RadiusSm);
     }
 
     int QuickTheme::radiusMd() const
     {
-        return Appearance::current().radius(Metrics::RadiusMd);
+        return appearance().radius(Metrics::RadiusMd);
     }
 
     int QuickTheme::radiusLg() const
     {
-        return Appearance::current().radius(Metrics::RadiusLg);
+        return appearance().radius(Metrics::RadiusLg);
     }
 
     int QuickTheme::entryRowHeight() const
     {
-        return Appearance::current().entryRowHeight();
+        return appearance().entryRowHeight();
     }
 
     int QuickTheme::avatarSize() const
     {
-        return Appearance::current().avatarSize();
+        return appearance().avatarSize();
     }
 
     int QuickTheme::sidebarRowHeight() const
     {
-        return Appearance::current().sidebarRowHeight();
+        return appearance().sidebarRowHeight();
     }
 
     bool QuickTheme::showSecondaryLine() const
     {
-        return Appearance::current().showSecondaryLine;
+        return appearance().showSecondaryLine;
     }
 
     QString QuickTheme::tagStyle() const
     {
-        switch (Appearance::current().tagStyle) {
+        switch (appearance().tagStyle) {
         case TagStyle::Filled:
             return QStringLiteral("filled");
         case TagStyle::Outline:
@@ -153,7 +167,7 @@ namespace ModernUI
 
     QString QuickTheme::tagTint() const
     {
-        return Appearance::current().tagTint == TagTint::Accent ? QStringLiteral("accent") : QStringLiteral("neutral");
+        return appearance().tagTint == TagTint::Accent ? QStringLiteral("accent") : QStringLiteral("neutral");
     }
 
     QFont QuickTheme::headlineFont() const

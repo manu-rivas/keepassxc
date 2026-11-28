@@ -12,24 +12,172 @@ Rectangle {
     readonly property var pal: theme.list
     color: pal.background
 
+    // Order of the list: the existing entry view sorts
+    readonly property var sortKeys: ["title", "username", "group", "modified", "created"]
+    function sortLabel(key) {
+        switch (key) {
+        case "title": return qsTr("Title")
+        case "username": return qsTr("Username")
+        case "group": return qsTr("Group")
+        case "modified": return qsTr("Modified")
+        case "created": return qsTr("Created")
+        case "manual": return qsTr("Unsorted")
+        default: return qsTr("Custom")
+        }
+    }
+    function sortItems() {
+        const items = []
+        for (let i = 0; i < sortKeys.length; ++i)
+            items.push({ id: i, text: sortLabel(sortKeys[i]), shortcut: "", icon: "", enabled: true,
+                         checkable: true, checked: kpxc.sortKey === sortKeys[i] })
+        items.push({ separator: true })
+        items.push({ id: 100, text: qsTr("Ascending"), shortcut: "", icon: "", enabled: true,
+                     checkable: true, checked: kpxc.sortKey !== "manual" && !kpxc.sortDescending })
+        items.push({ id: 101, text: qsTr("Descending"), shortcut: "", icon: "", enabled: true,
+                     checkable: true, checked: kpxc.sortKey !== "manual" && kpxc.sortDescending })
+        return items
+    }
+    ModernMenu {
+        id: sortMenu
+        objectName: "modernQuickSortMenu"
+        pal: panel.pal
+        onPicked: (id) => {
+            const current = panel.sortKeys.indexOf(kpxc.sortKey) >= 0 ? kpxc.sortKey : "title"
+            if (id >= 100)
+                kpxc.setSort(current, id === 101)
+            else
+                kpxc.setSort(panel.sortKeys[id], kpxc.sortKey === panel.sortKeys[id] ? kpxc.sortDescending : false)
+        }
+    }
+
+    Connections {
+        target: chrome
+        // Cmd+F: only the view on screen has the keyboard
+        function onFocusSearchRequested() {
+            searchInput.forceActiveFocus()
+            searchInput.selectAll()
+        }
+        function onSearchTextChanged() {
+            if (searchInput.text !== chrome.searchText)
+                searchInput.text = chrome.searchText
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // Header: current group / search, entry count, new entry
+        // Search (the existing SearchWidget does the work, see QuickChrome) and New Entry
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
-            Layout.leftMargin: 16
+            Layout.preferredHeight: 52
+            Layout.leftMargin: 12
             Layout.rightMargin: 10
+            spacing: 6
+            Rectangle {
+                id: searchBox
+                objectName: "modernQuickSearchBox"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                radius: theme.radiusMd
+                color: panel.pal.surfaceHover
+                border.width: searchInput.activeFocus ? 2 : 0
+                border.color: panel.pal.focusRing
+                opacity: chrome.searchEnabled ? 1 : 0.5
+                IconButton {
+                    id: searchOptions
+                    objectName: "modernQuickSearchOptions"
+                    anchors.left: parent.left
+                    anchors.leftMargin: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    iconName: "search"
+                    iconSize: 15
+                    pal: panel.pal
+                    enabled: chrome.searchEnabled
+                    text: qsTr("Search options")
+                    onClicked: {
+                        const p = mapToItem(null, 0, height + 4)
+                        chrome.showSearchOptions(p.x, p.y)
+                    }
+                }
+                TextField {
+                    id: searchInput
+                    cursorDelegate: Item {}
+                    InputCursor { input: searchInput }
+                    objectName: "modernQuickSearch"
+                    anchors.left: searchOptions.right
+                    anchors.right: helpButton.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: chrome.searchEnabled
+                    padding: 0
+                    leftPadding: 4
+                    background: null
+                    font: theme.bodyFont
+                    color: panel.pal.textPrimary
+                    placeholderText: qsTr("Search (%1)…").arg(Qt.platform.os === "osx" ? "⌘F" : "Ctrl+F")
+                    placeholderTextColor: panel.pal.textTertiary
+                    selectByMouse: true
+                    text: chrome.searchText
+                    Accessible.name: qsTr("Search")
+                    onTextEdited: chrome.setSearchText(text)
+                    onActiveFocusChanged: chrome.searchFocusChanged(activeFocus)
+                    Keys.onPressed: (event) => {
+                        const copyNoSelection = event.matches(StandardKey.Copy) && selectedText.length === 0
+                        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down || event.key === Qt.Key_Return
+                                || event.key === Qt.Key_Enter || copyNoSelection) {
+                            chrome.searchKey(event.key, event.modifiers)
+                            event.accepted = true
+                        }
+                    }
+                }
+                IconButton {
+                    id: helpButton
+                    anchors.right: parent.right
+                    anchors.rightMargin: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    iconName: "help-circle"
+                    iconSize: 15
+                    pal: panel.pal
+                    enabled: chrome.searchEnabled
+                    text: qsTr("Search help")
+                    onClicked: {
+                        const p = mapToItem(null, 0, height + 4)
+                        chrome.showSearchHelp(p.x, p.y)
+                    }
+                }
+            }
+            IconButton {
+                objectName: "modernQuickNewEntry"
+                implicitWidth: 32
+                implicitHeight: 32
+                iconName: "plus"
+                iconSize: 17
+                text: qsTr("New Entry")
+                pal: panel.pal
+                onClicked: kpxc.newEntry()
+            }
+        }
+
+        // What the list shows, how many entries, and their order
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 26
+            Layout.leftMargin: 18
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 4
             spacing: 8
             Text {
                 textFormat: Text.PlainText
+                objectName: "modernQuickListTitle"
                 text: kpxc.listTitle
-                font: theme.titleFont
+                font: theme.bodyStrongFont
                 color: panel.pal.textPrimary
                 elide: Text.ElideRight
-                Layout.maximumWidth: panel.width - 110
+                Layout.maximumWidth: panel.width - 190
             }
             Rectangle {
                 visible: entries.count > 0
@@ -47,12 +195,46 @@ Rectangle {
                 }
             }
             Item { Layout.fillWidth: true }
-            IconButton {
-                objectName: "modernQuickNewEntry"
-                iconName: "plus"
-                text: qsTr("New Entry")
-                pal: panel.pal
-                onClicked: kpxc.newEntry()
+            AbstractButton {
+                id: sortButton
+                objectName: "modernQuickSort"
+                implicitHeight: 24
+                implicitWidth: sortRow.implicitWidth + 12
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
+                text: panel.sortLabel(kpxc.sortKey)
+                Accessible.name: qsTr("Sorted by %1").arg(text)
+                Accessible.role: Accessible.ButtonMenu
+                onClicked: {
+                    const at = mapToItem(null, 0, height + 2)
+                    sortMenu.show(panel.sortItems(), at)
+                }
+                background: Rectangle {
+                    radius: theme.radiusSm
+                    color: sortButton.hovered || sortMenu.visible ? panel.pal.surfaceHover : "transparent"
+                    border.width: sortButton.visualFocus ? 2 : 0
+                    border.color: panel.pal.focusRing
+                }
+                contentItem: Item {
+                    Row {
+                        id: sortRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Text {
+                            textFormat: Text.PlainText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: sortButton.text + (kpxc.sortKey === "manual" ? "" : kpxc.sortDescending ? " ↓" : " ↑")
+                            font: theme.captionFont
+                            color: panel.pal.textSecondary
+                        }
+                        ModernIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "chevron-down"
+                            size: 12
+                            color: panel.pal.textTertiary
+                        }
+                    }
+                }
             }
         }
 
@@ -122,6 +304,24 @@ Rectangle {
 
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
 
+            // Sorted by title: a heading per initial
+            section.property: kpxc.sortKey === "title" ? "section" : ""
+            section.criteria: ViewSection.FullString
+            section.delegate: Item {
+                required property string section
+                width: entries.width
+                height: 26
+                Text {
+                    textFormat: Text.PlainText
+                    x: 20
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 3
+                    text: parent.section
+                    font: theme.sectionFont
+                    color: panel.pal.textTertiary
+                }
+            }
+
             // Keyboard: arrows, Home/End, Page Up/Down, Return to edit, type-ahead on titles
             readonly property int pageRows: Math.max(1, Math.floor(height / theme.entryRowHeight) - 1)
             property string typeAhead: ""
@@ -170,6 +370,8 @@ Rectangle {
                 required property bool expired
                 required property bool hasTotp
                 required property bool hasAttachments
+                required property bool favorite
+                required property string subgroup
                 required property string textColor
                 required property string backgroundColor
                 readonly property bool isCurrent: ListView.isCurrentItem
@@ -336,9 +538,25 @@ Rectangle {
                             onClicked: kpxc.copyPassword(entryRow.index)
                         }
                     }
+                    // An entry of a subgroup of the selected group: which one
+                    Row {
+                        visible: !rowHover.hovered && entryRow.subgroup.length > 0
+                        spacing: 3
+                        ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 11; color: panel.pal.textTertiary }
+                        Text {
+                            textFormat: Text.PlainText
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, 90)
+                            text: entryRow.subgroup
+                            elide: Text.ElideRight
+                            font: theme.captionFont
+                            color: panel.pal.textTertiary
+                        }
+                    }
                     Row {
                         visible: !rowHover.hovered
                         spacing: 4
+                        ModernIcon { visible: entryRow.favorite; name: "star-filled"; size: 12; color: panel.pal.warning }
                         ModernIcon { visible: entryRow.hasTotp; name: "clock"; size: 13; color: panel.pal.textTertiary }
                         ModernIcon { visible: entryRow.hasAttachments; name: "paperclip"; size: 13; color: panel.pal.textTertiary }
                     }
@@ -348,16 +566,17 @@ Rectangle {
     }
 
     EmptyState {
+        readonly property bool searching: kpxc.searchActive && !kpxc.allEntriesActive && !kpxc.favoritesActive
         anchors.fill: parent
-        anchors.topMargin: 48
+        anchors.topMargin: 82
         visible: entries.count === 0
         pal: panel.pal
-        iconName: kpxc.searchActive && !kpxc.allEntriesActive ? "search" : "key"
-        title: kpxc.searchActive && !kpxc.allEntriesActive ? qsTr("No results")
-                                                          : qsTr("No entries yet")
-        message: kpxc.searchActive && !kpxc.allEntriesActive ? qsTr("Try a different search term.")
-                                                            : qsTr("Entries you add to this group appear here.")
-        actionText: kpxc.searchActive && !kpxc.allEntriesActive ? qsTr("Clear search") : qsTr("New Entry")
-        onActionTriggered: kpxc.searchActive && !kpxc.allEntriesActive ? kpxc.clearSearch() : kpxc.newEntry()
+        iconName: kpxc.favoritesActive ? "star" : searching ? "search" : "key"
+        title: kpxc.favoritesActive ? qsTr("No favorites yet") : searching ? qsTr("No results") : qsTr("No entries yet")
+        message: kpxc.favoritesActive ? qsTr("Mark an entry with the star to keep it at hand here.")
+               : searching ? qsTr("Try a different search term.")
+               : qsTr("Entries you add to this group appear here.")
+        actionText: kpxc.favoritesActive ? qsTr("All Entries") : searching ? qsTr("Clear search") : qsTr("New Entry")
+        onActionTriggered: kpxc.favoritesActive ? kpxc.showAllEntries() : searching ? kpxc.clearSearch() : kpxc.newEntry()
     }
 }

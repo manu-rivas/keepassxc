@@ -22,6 +22,10 @@
 #include <QFont>
 #include <QObject>
 
+#include <optional>
+
+#include "gui-modernui/theme/Appearance.h"
+
 namespace ModernUI
 {
     class Theme;
@@ -127,6 +131,10 @@ namespace ModernUI
 
         // Re-reads Theme::current() and the Appearance settings
         void refresh();
+        // A theme of its own instead of the application's: the style of one database (QuickDatabaseStyle.h).
+        // No appearance: the application's; dark not set: as the application.
+        void setOverride(const std::optional<Appearance>& appearance, std::optional<bool> dark);
+        const Appearance& appearance() const;
 
         bool dark() const;
         int revision() const;
@@ -155,6 +163,8 @@ namespace ModernUI
         void changed();
 
     private:
+        std::optional<Appearance> m_appearance;
+        std::optional<bool> m_darkOverride;
         bool m_dark = false;
         int m_revision = 0;
         QuickPalette m_main;

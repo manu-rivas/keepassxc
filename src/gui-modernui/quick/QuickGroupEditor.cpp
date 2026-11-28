@@ -31,6 +31,7 @@
 #include "core/Global.h"
 #include "core/Group.h"
 #include "core/Tools.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MessageBox.h"
 
@@ -105,6 +106,22 @@ namespace ModernUI
     Group* QuickGroupEditor::sourceParent() const
     {
         return m_parent;
+    }
+
+    bool QuickGroupEditor::nameTaken(const QString& name) const
+    {
+        const Group* parent = m_create || !m_group ? m_parent.data() : m_group->parentGroup();
+        const auto wanted = name.trimmed();
+        if (!parent || wanted.isEmpty()) {
+            return false;
+        }
+        const auto siblings = parent->children();
+        for (const auto sibling : siblings) {
+            if (sibling != m_group && sibling->name().compare(wanted, Qt::CaseInsensitive) == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     QString QuickGroupEditor::parentName() const
@@ -395,9 +412,10 @@ namespace ModernUI
                     // The KeeShare reference of a shared group is a blob that carries the share password
                     // (KeeShare.cpp, "KeeShare/Reference"): the list names it, its value stays out of the scene
                     const bool secret = key == QLatin1String("KeeShare/Reference");
-                    list << QVariantMap{{QStringLiteral("key"), key},
-                                        {QStringLiteral("value"),
-                                         secret ? QString(QChar(0x25cf)).repeated(6) : m_group->customData()->value(key)}};
+                    list << QVariantMap{
+                        {QStringLiteral("key"), key},
+                        {QStringLiteral("value"),
+                         secret ? QString(QChar(0x25cf)).repeated(6) : m_group->customData()->value(key)}};
                 }
             }
         }
@@ -421,12 +439,12 @@ namespace ModernUI
             return;
         }
         // Same confirmation as EditWidgetProperties::removeSelectedPluginData()
-        auto result = MessageBox::question(m_dbWidget,
-                                           tr("Delete plugin data?"),
-                                           tr("Do you really want to delete the selected plugin data?\n"
-                                              "This may cause the affected plugins to malfunction."),
-                                           MessageBox::Delete | MessageBox::Cancel,
-                                           MessageBox::Cancel);
+        auto result = QuickMessageBox::question(m_dbWidget,
+                                                tr("Delete plugin data?"),
+                                                tr("Do you really want to delete the selected plugin data?\n"
+                                                   "This may cause the affected plugins to malfunction."),
+                                                MessageBox::Delete | MessageBox::Cancel,
+                                                MessageBox::Cancel);
         if (call.abandoned()) {
             return;
         }
@@ -442,11 +460,11 @@ namespace ModernUI
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
         if (m_modified) {
-            auto result = MessageBox::question(m_dbWidget,
-                                               tr("Discard changes?"),
-                                               tr("You have unsaved changes to this group."),
-                                               MessageBox::Discard | MessageBox::Cancel,
-                                               MessageBox::Cancel);
+            auto result = QuickMessageBox::question(m_dbWidget,
+                                                    tr("Discard changes?"),
+                                                    tr("You have unsaved changes to this group."),
+                                                    MessageBox::Discard | MessageBox::Cancel,
+                                                    MessageBox::Cancel);
             if (call.abandoned()) {
                 return;
             }

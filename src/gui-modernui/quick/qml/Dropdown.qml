@@ -35,7 +35,7 @@ ComboBox {
     indicator: ModernIcon {
         x: dropdown.width - width - 10
         anchors.verticalCenter: parent.verticalCenter
-        name: "sort"
+        name: "chevron-down"
         size: 14
         color: dropdown.pal.textSecondary
     }

@@ -33,6 +33,7 @@
 #include "core/Config.h"
 #include "core/Translator.h"
 #include "gui-modernui/InterfaceMode.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/ActionCollection.h"
 #include "gui/FileDialog.h"
 #include "gui/Icons.h"
@@ -237,7 +238,7 @@ namespace ModernUI
             QStringLiteral("hideWindowMode"),
             [] {
                 return config()->get(Config::DropToBackgroundOnCopy).toBool() ? QStringLiteral("background")
-                                                                               : QStringLiteral("minimize");
+                                                                              : QStringLiteral("minimize");
             },
             [](const QVariant& value) {
                 const bool background = value.toString() == QLatin1String("background");
@@ -342,19 +343,23 @@ namespace ModernUI
 
 #ifdef KPXC_FEATURE_BROWSER
         // ---- Browser Integration (BrowserSettingsWidget)
-        auto browserBool = [&add](const QString& id, bool (BrowserSettings::*get)(), void (BrowserSettings::*set)(bool)) {
-            add(
-                id,
-                [get] { return (browserSettings()->*get)(); },
-                [set](const QVariant& value) { (browserSettings()->*set)(value.toBool()); });
-        };
+        auto browserBool =
+            [&add](const QString& id, bool (BrowserSettings::*get)(), void (BrowserSettings::*set)(bool)) {
+                add(
+                    id,
+                    [get] { return (browserSettings()->*get)(); },
+                    [set](const QVariant& value) { (browserSettings()->*set)(value.toBool()); });
+            };
         browserBool(QStringLiteral("browserEnabled"), &BrowserSettings::isEnabled, &BrowserSettings::setEnabled);
-        browserBool(
-            QStringLiteral("browserUnlockDatabase"), &BrowserSettings::unlockDatabase, &BrowserSettings::setUnlockDatabase);
-        browserBool(
-            QStringLiteral("browserMatchUrlScheme"), &BrowserSettings::matchUrlScheme, &BrowserSettings::setMatchUrlScheme);
-        browserBool(
-            QStringLiteral("browserBestMatchOnly"), &BrowserSettings::bestMatchOnly, &BrowserSettings::setBestMatchOnly);
+        browserBool(QStringLiteral("browserUnlockDatabase"),
+                    &BrowserSettings::unlockDatabase,
+                    &BrowserSettings::setUnlockDatabase);
+        browserBool(QStringLiteral("browserMatchUrlScheme"),
+                    &BrowserSettings::matchUrlScheme,
+                    &BrowserSettings::setMatchUrlScheme);
+        browserBool(QStringLiteral("browserBestMatchOnly"),
+                    &BrowserSettings::bestMatchOnly,
+                    &BrowserSettings::setBestMatchOnly);
         browserBool(QStringLiteral("browserAllowExpired"),
                     &BrowserSettings::allowExpiredCredentials,
                     &BrowserSettings::setAllowExpiredCredentials);
@@ -385,8 +390,9 @@ namespace ModernUI
         browserBool(QStringLiteral("browserAllowGetDatabaseEntries"),
                     &BrowserSettings::allowGetDatabaseEntriesRequest,
                     &BrowserSettings::setAllowGetDatabaseEntriesRequest);
-        browserBool(
-            QStringLiteral("browserUseCustomProxy"), &BrowserSettings::useCustomProxy, &BrowserSettings::setUseCustomProxy);
+        browserBool(QStringLiteral("browserUseCustomProxy"),
+                    &BrowserSettings::useCustomProxy,
+                    &BrowserSettings::setUseCustomProxy);
         add(
             QStringLiteral("browserCustomProxyLocation"),
             [] { return browserSettings()->replaceHomePath(browserSettings()->customProxyLocation()); },
@@ -414,8 +420,7 @@ namespace ModernUI
         }
 #ifndef Q_OS_WIN
         // Applied together in save() (the location is cleared when the custom browser is off)
-        add(
-            QStringLiteral("browserCustom"), [] { return browserSettings()->customBrowserSupport(); }, nullptr);
+        add(QStringLiteral("browserCustom"), [] { return browserSettings()->customBrowserSupport(); }, nullptr);
         add(
             QStringLiteral("browserCustomType"),
             [] { return browserSettings()->customBrowserType(); },
@@ -429,10 +434,8 @@ namespace ModernUI
 
 #ifdef KPXC_FEATURE_SSHAGENT
         // ---- SSH Agent (AgentSettingsWidget), applied in save(): the overrides before enabling
-        add(
-            QStringLiteral("sshEnabled"), [] { return sshAgent()->isEnabled(); }, nullptr);
-        add(
-            QStringLiteral("sshAuthSockOverride"), [] { return sshAgent()->authSockOverride(); }, nullptr);
+        add(QStringLiteral("sshEnabled"), [] { return sshAgent()->isEnabled(); }, nullptr);
+        add(QStringLiteral("sshAuthSockOverride"), [] { return sshAgent()->authSockOverride(); }, nullptr);
         add(
             QStringLiteral("sshSecurityKeyProviderOverride"),
             [] { return sshAgent()->securityKeyProviderOverride(); },
@@ -440,13 +443,10 @@ namespace ModernUI
 #endif
 
         // ---- KeeShare (SettingsWidgetKeeShare), applied in save()
-        add(
-            QStringLiteral("keeShareImport"), [] { return KeeShare::active().in; }, nullptr);
-        add(
-            QStringLiteral("keeShareExport"), [] { return KeeShare::active().out; }, nullptr);
+        add(QStringLiteral("keeShareImport"), [] { return KeeShare::active().in; }, nullptr);
+        add(QStringLiteral("keeShareExport"), [] { return KeeShare::active().out; }, nullptr);
         configBool(QStringLiteral("keeShareQuietSuccess"), Config::KeeShare_QuietSuccess);
-        add(
-            QStringLiteral("keeShareSigner"), [this] { return m_own.certificate.signer; }, nullptr);
+        add(QStringLiteral("keeShareSigner"), [this] { return m_own.certificate.signer; }, nullptr);
     }
 
     QVariantMap QuickSettings::numberInfo(const QString& id, int from, int to, const QString& suffix) const
@@ -460,10 +460,8 @@ namespace ModernUI
                 {QStringLiteral("managed"), setting.managed}};
     }
 
-    QVariantMap QuickSettings::item(const QString& id,
-                                    const QString& type,
-                                    const QString& label,
-                                    const QVariantMap& extra) const
+    QVariantMap
+    QuickSettings::item(const QString& id, const QString& type, const QString& label, const QVariantMap& extra) const
     {
         const auto setting = m_registry.value(id);
         QVariantMap map{{QStringLiteral("id"), id},
@@ -481,7 +479,11 @@ namespace ModernUI
         auto boolItem = [this](const QString& id, const QString& label, const QVariantMap& extra = {}) {
             return item(id, QStringLiteral("bool"), label, extra);
         };
-        auto numberItem = [this](const QString& id, const QString& label, int from, int to, const QString& suffix,
+        auto numberItem = [this](const QString& id,
+                                 const QString& label,
+                                 int from,
+                                 int to,
+                                 const QString& suffix,
                                  const QVariantMap& extra = {}) {
             QVariantMap map{{QStringLiteral("from"), from},
                             {QStringLiteral("to"), to},
@@ -489,7 +491,9 @@ namespace ModernUI
             map.insert(extra);
             return item(id, QStringLiteral("number"), label, map);
         };
-        auto choiceItem = [this](const QString& id, const QString& label, const QVariantList& options,
+        auto choiceItem = [this](const QString& id,
+                                 const QString& label,
+                                 const QVariantList& options,
                                  const QVariantMap& extra = {}) {
             QVariantMap map{{QStringLiteral("options"), options}};
             map.insert(extra);
@@ -621,7 +625,8 @@ namespace ModernUI
                      general("Show autocomplete suggestions for username and additional attributes")),
             boolItem(QStringLiteral("confirmMoveToRecycleBin"),
                      general("Show confirmation before moving entries to recycle bin")),
-            boolItem(QStringLiteral("autoGeneratePasswordForNewEntries"), general("Auto-generate password for new entries")),
+            boolItem(QStringLiteral("autoGeneratePasswordForNewEntries"),
+                     general("Auto-generate password for new entries")),
             boolItem(QStringLiteral("copyOnDoubleClick"), general("Copy data on double clicking field in entry view")),
             choiceItem(QStringLiteral("urlDoubleClickAction"),
                        general("Double-click action for URL:"),
@@ -709,14 +714,15 @@ namespace ModernUI
             const bool windowAccess = autoType()->hasWindowAccess();
             QVariantList autoTypeItems;
             if (globalShortcutEditable()) {
-                autoTypeItems << item(
-                    QStringLiteral("globalAutoType"), QStringLiteral("shortcut"), general("Global Auto-Type shortcut:"));
+                autoTypeItems << item(QStringLiteral("globalAutoType"),
+                                      QStringLiteral("shortcut"),
+                                      general("Global Auto-Type shortcut:"));
             }
-            autoTypeItems << boolItem(QStringLiteral("autoTypeAsk"),
-                                      general("Always ask before performing Auto-Type"),
-                                      windowAccess ? QVariantMap()
-                                                   : QVariantMap{{QStringLiteral("value"), true},
-                                                                 {QStringLiteral("enabled"), false}})
+            autoTypeItems << boolItem(
+                QStringLiteral("autoTypeAsk"),
+                general("Always ask before performing Auto-Type"),
+                windowAccess ? QVariantMap()
+                             : QVariantMap{{QStringLiteral("value"), true}, {QStringLiteral("enabled"), false}})
                           << boolItem(QStringLiteral("autoTypeSkipMainWindowConfirmation"),
                                       general("Skip confirmation for main window Auto-Type actions"),
                                       by(enabledBy, QStringLiteral("autoTypeAsk")))
@@ -728,31 +734,30 @@ namespace ModernUI
                               << boolItem(QStringLiteral("autoTypeUrlMatch"),
                                           general("Use entry URL to match windows for global Auto-Type"));
             }
-            autoTypeItems << boolItem(QStringLiteral("autoTypeHideExpired"), general("Hide expired entries from Auto-Type"))
-                          << numberItem(QStringLiteral("autoTypeRetypeTime"),
-                                        general("Remember last typed entry for:"),
-                                        0,
-                                        60,
-                                        general(" sec"))
-                          << numberItem(QStringLiteral("autoTypeDelay"),
-                                        general("Auto-Type typing delay:"),
-                                        0,
-                                        1000,
-                                        general(" ms"))
-                          << numberItem(QStringLiteral("autoTypeStartDelay"),
-                                        general("Auto-Type start delay:"),
-                                        100,
-                                        10000,
-                                        general(" ms"));
+            autoTypeItems
+                << boolItem(QStringLiteral("autoTypeHideExpired"), general("Hide expired entries from Auto-Type"))
+                << numberItem(QStringLiteral("autoTypeRetypeTime"),
+                              general("Remember last typed entry for:"),
+                              0,
+                              60,
+                              general(" sec"))
+                << numberItem(
+                       QStringLiteral("autoTypeDelay"), general("Auto-Type typing delay:"), 0, 1000, general(" ms"))
+                << numberItem(QStringLiteral("autoTypeStartDelay"),
+                              general("Auto-Type start delay:"),
+                              100,
+                              10000,
+                              general(" ms"));
             m_sections << section(generalPage, tr("Auto-Type"), QStringLiteral("keyboard"), autoTypeItems);
         }
 
-        m_sections << section(generalPage,
-                              tr("Settings file"),
-                              QStringLiteral("gear"),
-                              {buttonItem(QStringLiteral("reset"), general("Reset settings to default…"), QStringLiteral("reset")),
-                               buttonItem(QStringLiteral("import"), general("Import settings…"), QStringLiteral("folder-open")),
-                               buttonItem(QStringLiteral("export"), general("Export settings…"), QStringLiteral("save"))});
+        m_sections << section(
+            generalPage,
+            tr("Settings file"),
+            QStringLiteral("gear"),
+            {buttonItem(QStringLiteral("reset"), general("Reset settings to default…"), QStringLiteral("reset")),
+             buttonItem(QStringLiteral("import"), general("Import settings…"), QStringLiteral("folder-open")),
+             buttonItem(QStringLiteral("export"), general("Export settings…"), QStringLiteral("save"))});
 
         // ---- Security
         m_sections << section(
@@ -771,16 +776,16 @@ namespace ModernUI
                       security("Lock databases after inactivity of"),
                       {{QStringLiteral("number"),
                         numberInfo(QStringLiteral("lockIdleSeconds"), 10, 43200, security(" sec"))}})});
-        QVariantList lockItems{
-            boolItem(QStringLiteral("lockOnScreenLock"), security("Lock databases when session is locked or lid is closed"))};
+        QVariantList lockItems{boolItem(QStringLiteral("lockOnScreenLock"),
+                                        security("Lock databases when session is locked or lid is closed"))};
 #ifdef Q_OS_MACOS
         lockItems << boolItem(QStringLiteral("lockOnUserSwitch"), security("Lock databases when switching user"));
 #endif
-        lockItems << boolItem(QStringLiteral("lockOnMinimize"),
-                              security("Lock databases after minimizing the window"),
-                              {{QStringLiteral("value"), lockMinimize},
-                               {QStringLiteral("disabledBy"),
-                                lockMinimizeManaged ? QString() : QStringLiteral("minimizeAfterUnlock")}})
+        lockItems << boolItem(
+            QStringLiteral("lockOnMinimize"),
+            security("Lock databases after minimizing the window"),
+            {{QStringLiteral("value"), lockMinimize},
+             {QStringLiteral("disabledBy"), lockMinimizeManaged ? QString() : QStringLiteral("minimizeAfterUnlock")}})
                   << boolItem(QStringLiteral("quickUnlock"),
                               security("Enable database quick unlock (Touch ID / Windows Hello)"),
                               {{QStringLiteral("managed"), config()->isManaged(Config::Security_QuickUnlock)}});
@@ -790,7 +795,8 @@ namespace ModernUI
             security("Convenience"),
             QStringLiteral("eye-off"),
             {boolItem(QStringLiteral("passwordsHidden"), security("Hide passwords when editing them")),
-             boolItem(QStringLiteral("passwordEmptyPlaceholder"), security("Use placeholder for empty password fields")),
+             boolItem(QStringLiteral("passwordEmptyPlaceholder"),
+                      security("Use placeholder for empty password fields")),
              boolItem(QStringLiteral("hidePasswordPreview"), security("Hide passwords in the entry preview panel")),
              boolItem(QStringLiteral("hideTotpPreview"), security("Hide TOTP in the entry preview panel")),
              boolItem(QStringLiteral("hideNotesPreview"), security("Hide notes in the entry preview panel"))});
@@ -826,11 +832,10 @@ namespace ModernUI
             QVariantMap{{QStringLiteral("type"), QStringLiteral("proxyMessage")}, {QStringLiteral("enabled"), true}}};
         m_sections << section(browserPage, tr("Browser Integration"), QStringLiteral("globe"), browserGeneral);
 
-        QVariantList browserItems{
-            boolItem(QStringLiteral("browserChrome"), browser("Google Chrome"), onlyEnabled),
-            boolItem(QStringLiteral("browserChromium"), browser("Chromium"), onlyEnabled),
-            boolItem(QStringLiteral("browserFirefox"), browser("Firefox"), onlyEnabled),
-            boolItem(QStringLiteral("browserEdge"), QStringLiteral("Edge"), onlyEnabled)};
+        QVariantList browserItems{boolItem(QStringLiteral("browserChrome"), browser("Google Chrome"), onlyEnabled),
+                                  boolItem(QStringLiteral("browserChromium"), browser("Chromium"), onlyEnabled),
+                                  boolItem(QStringLiteral("browserFirefox"), browser("Firefox"), onlyEnabled),
+                                  boolItem(QStringLiteral("browserEdge"), QStringLiteral("Edge"), onlyEnabled)};
 #ifndef Q_OS_WIN
         browserItems << boolItem(QStringLiteral("browserBrave"), browser("Brave"), onlyEnabled)
                      << boolItem(QStringLiteral("browserVivaldi"), browser("Vivaldi"), onlyEnabled)
@@ -849,18 +854,22 @@ namespace ModernUI
              boolItem(QStringLiteral("browserMatchUrlScheme"),
                       browser("Match URL scheme (e.g., https://example.com)"),
                       onlyEnabled),
-             boolItem(QStringLiteral("browserBestMatchOnly"), browser("Return only best-matching credentials"), onlyEnabled),
-             boolItem(QStringLiteral("browserAllowExpired"), browser("Allow returning expired credentials"), onlyEnabled),
+             boolItem(
+                 QStringLiteral("browserBestMatchOnly"), browser("Return only best-matching credentials"), onlyEnabled),
+             boolItem(
+                 QStringLiteral("browserAllowExpired"), browser("Allow returning expired credentials"), onlyEnabled),
              boolItem(QStringLiteral("browserSearchAllDatabases"),
                       browser("Search in all opened databases for matching credentials"),
                       onlyEnabled)});
 
         QVariantList advanced{
             infoItem(browser("<b>Warning:</b> Only adjust these settings if necessary."), QStringLiteral("warning")),
-            boolItem(
-                QStringLiteral("browserAlwaysAllowAccess"), browser("Never ask before accessing credentials"), onlyEnabled),
-            boolItem(
-                QStringLiteral("browserAlwaysAllowUpdate"), browser("Never ask before updating credentials"), onlyEnabled),
+            boolItem(QStringLiteral("browserAlwaysAllowAccess"),
+                     browser("Never ask before accessing credentials"),
+                     onlyEnabled),
+            boolItem(QStringLiteral("browserAlwaysAllowUpdate"),
+                     browser("Never ask before updating credentials"),
+                     onlyEnabled),
             boolItem(QStringLiteral("browserHttpAuthPermission"),
                      browser("Do not ask permission for HTTP Basic Auth"),
                      onlyEnabled),
@@ -887,20 +896,20 @@ namespace ModernUI
                       {QStringLiteral("browse"), QStringLiteral("proxy")},
                       {QStringLiteral("browseLabel"), browser("Browse…")}})};
 #ifndef Q_OS_WIN
-        advanced << boolItem(QStringLiteral("browserCustom"),
-                             browser("Use a custom browser configuration location:"),
-                             onlyEnabled)
+        advanced << boolItem(
+            QStringLiteral("browserCustom"), browser("Use a custom browser configuration location:"), onlyEnabled)
                  << choiceItem(QStringLiteral("browserCustomType"),
                                browser("Browser type:"),
                                {option(static_cast<int>(BrowserShared::FIREFOX), browser("Firefox")),
                                 option(static_cast<int>(BrowserShared::CHROMIUM), browser("Chromium"))},
                                by(enabledBy, QStringLiteral("browserCustom")))
-                 << textItem(QStringLiteral("browserCustomLocation"),
-                             browser("Config Location:"),
-                             {{enabledBy, QStringLiteral("browserCustom")},
-                              {QStringLiteral("placeholder"), QStringLiteral("~/.config/mozilla/native-messaging-hosts/")},
-                              {QStringLiteral("browse"), QStringLiteral("browserFolder")},
-                              {QStringLiteral("browseLabel"), browser("Browse…")}});
+                 << textItem(
+                        QStringLiteral("browserCustomLocation"),
+                        browser("Config Location:"),
+                        {{enabledBy, QStringLiteral("browserCustom")},
+                         {QStringLiteral("placeholder"), QStringLiteral("~/.config/mozilla/native-messaging-hosts/")},
+                         {QStringLiteral("browse"), QStringLiteral("browserFolder")},
+                         {QStringLiteral("browseLabel"), browser("Browse…")}});
 #endif
         m_sections << section(browserPage, tr("Advanced"), QStringLiteral("shield"), advanced);
 #endif
@@ -917,17 +926,19 @@ namespace ModernUI
         sshItems << readonlyItem(agent("SSH_AUTH_SOCK value"), socket.isEmpty() ? agent("(empty)") : socket)
                  << textItem(QStringLiteral("sshAuthSockOverride"), agent("SSH_AUTH_SOCK override"), sshOnly)
                  << readonlyItem(agent("SSH_SK_PROVIDER value"), provider.isEmpty() ? agent("(empty)") : provider)
-                 << textItem(QStringLiteral("sshSecurityKeyProviderOverride"), agent("SSH_SK_PROVIDER override"), sshOnly);
+                 << textItem(
+                        QStringLiteral("sshSecurityKeyProviderOverride"), agent("SSH_SK_PROVIDER override"), sshOnly);
         m_sections << section(QStringLiteral("ssh"), tr("SSH Agent"), QStringLiteral("key"), sshItems);
 #endif
 
         // ---- KeeShare
-        m_sections << section(QStringLiteral("keeshare"),
-                              keeShare("Active"),
-                              QStringLiteral("layers"),
-                              {boolItem(QStringLiteral("keeShareImport"), keeShare("Allow import")),
-                               boolItem(QStringLiteral("keeShareExport"), keeShare("Allow export")),
-                               boolItem(QStringLiteral("keeShareQuietSuccess"), keeShare("Only show warnings and errors"))});
+        m_sections << section(
+            QStringLiteral("keeshare"),
+            keeShare("Active"),
+            QStringLiteral("layers"),
+            {boolItem(QStringLiteral("keeShareImport"), keeShare("Allow import")),
+             boolItem(QStringLiteral("keeShareExport"), keeShare("Allow export")),
+             boolItem(QStringLiteral("keeShareQuietSuccess"), keeShare("Only show warnings and errors"))});
         m_sections << section(QStringLiteral("keeshare"),
                               keeShare("Own certificate"),
                               QStringLiteral("shield"),
@@ -1093,7 +1104,8 @@ namespace ModernUI
             KeeShare::setOwn(m_own);
             m_ownChanged = false;
         }
-        if (effective.contains(QStringLiteral("keeShareImport")) || effective.contains(QStringLiteral("keeShareExport"))) {
+        if (effective.contains(QStringLiteral("keeShareImport"))
+            || effective.contains(QStringLiteral("keeShareExport"))) {
             auto active = KeeShare::active();
             active.in = effective.value(QStringLiteral("keeShareImport"), active.in).toBool();
             active.out = effective.value(QStringLiteral("keeShareExport"), active.out).toBool();
@@ -1148,8 +1160,8 @@ namespace ModernUI
         auto parent = getMainWindow();
         if (kind == QLatin1String("backup")) {
             // ApplicationSettingsWidget::selectBackupDirectory()
-            const auto directory =
-                fileDialog()->getExistingDirectory(parent, general("Select backup storage directory"), QDir::homePath());
+            const auto directory = fileDialog()->getExistingDirectory(
+                parent, general("Select backup storage directory"), QDir::homePath());
             if (call.abandoned()) {
                 return {};
             }
@@ -1164,8 +1176,11 @@ namespace ModernUI
             if (!QFileInfo::exists(initial)) {
                 initial = QFileInfo(browserSettings()->proxyLocationAsInstalled()).filePath();
             }
-            const auto location = QFileDialog::getOpenFileName(
-                parent, browser("Select custom proxy location"), initial, QStringLiteral("%1 (*)").arg(browser("Executable Files")));
+            const auto location =
+                QFileDialog::getOpenFileName(parent,
+                                             browser("Select custom proxy location"),
+                                             initial,
+                                             QStringLiteral("%1 (*)").arg(browser("Executable Files")));
             if (call.abandoned()) {
                 return {};
             }
@@ -1192,11 +1207,12 @@ namespace ModernUI
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
         // ApplicationSettingsWidget::resetSettings(): the pages added by plugins are not reset
-        auto answer = MessageBox::question(getMainWindow(),
-                                           settingsWidget("Confirm Reset"),
-                                           settingsWidget("Are you sure you want to reset all settings to default?"),
-                                           MessageBox::Reset | MessageBox::Cancel,
-                                           MessageBox::Cancel);
+        auto answer =
+            QuickMessageBox::question(getMainWindow(),
+                                      settingsWidget("Confirm Reset"),
+                                      settingsWidget("Are you sure you want to reset all settings to default?"),
+                                      MessageBox::Reset | MessageBox::Cancel,
+                                      MessageBox::Cancel);
         if (call.abandoned()) {
             return {};
         }
@@ -1234,8 +1250,7 @@ namespace ModernUI
             return false;
         }
         if (!config()->importSettings(file)) {
-            emit message(
-                settingsWidget("Failed to import settings from %1, not a valid settings file.").arg(file));
+            emit message(settingsWidget("Failed to import settings from %1, not a valid settings file.").arg(file));
             return false;
         }
         if (auto mainWindow = getMainWindow()) {
@@ -1340,7 +1355,7 @@ namespace ModernUI
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
         // ShortcutSettingsWidget::onDoubleClicked()
-        auto answer = MessageBox::question(
+        auto answer = QuickMessageBox::question(
             getMainWindow(),
             object("Shortcut Conflict"),
             object("Shortcut %1 conflicts with '%2'. Overwrite shortcut?")
@@ -1379,7 +1394,8 @@ namespace ModernUI
             const auto actions = ActionCollection::instance()->actions();
             for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
                 const int other = it.key().toInt();
-                if (other != index && QKeySequence::fromString(it.value().toString(), QKeySequence::PortableText) == change) {
+                if (other != index
+                    && QKeySequence::fromString(it.value().toString(), QKeySequence::PortableText) == change) {
                     conflict = actionAt(other);
                     hasConflict = conflict != nullptr;
                     break;

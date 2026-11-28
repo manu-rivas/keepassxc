@@ -45,6 +45,7 @@
 #include "core/PasswordHealth.h"
 #include "core/Tools.h"
 #include "core/Totp.h"
+#include "gui-modernui/quick/QuickMessageBox.h"
 #include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/FileDialog.h"
@@ -253,9 +254,10 @@ namespace ModernUI
     {
         QVariantList list;
         for (const auto& key : m_fieldKeys) {
-            list << QVariantMap{{QStringLiteral("name"), key},
-                                {QStringLiteral("protected"), m_source && m_source->attributes()->isProtected(key)},
-                                {QStringLiteral("hasValue"), m_source && !m_source->attributes()->value(key).isEmpty()}};
+            list << QVariantMap{
+                {QStringLiteral("name"), key},
+                {QStringLiteral("protected"), m_source && m_source->attributes()->isProtected(key)},
+                {QStringLiteral("hasValue"), m_source && !m_source->attributes()->value(key).isEmpty()}};
         }
         return list;
     }
@@ -425,7 +427,7 @@ namespace ModernUI
         for (const auto& fileName : fileNames) {
             const QFileInfo info(fileName);
             if (m_attachments->hasKey(info.fileName())) {
-                auto result = MessageBox::question(
+                auto result = QuickMessageBox::question(
                     m_dbWidget,
                     tr("Confirm Overwrite Attachment"),
                     tr("Attachment \"%1\" already exists. \nWould you like to overwrite the existing attachment?")
@@ -441,7 +443,7 @@ namespace ModernUI
             }
             const double megabytes = info.size() / (1024.0 * 1024.0);
             if (megabytes > 5.0) {
-                auto result = MessageBox::question(
+                auto result = QuickMessageBox::question(
                     m_dbWidget,
                     tr("Confirm Attachment"),
                     tr("%1 is a big file (%2 MB).\nYour database may get very large and reduce performance.\n\n"
@@ -465,7 +467,7 @@ namespace ModernUI
             }
         }
         if (!errors.isEmpty()) {
-            MessageBox::warning(
+            QuickMessageBox::warning(
                 m_dbWidget,
                 tr("Attachments"),
                 tr("Unable to open file(s):\n%1", "", errors.size()).arg(errors.join(QLatin1Char('\n'))));
@@ -498,7 +500,7 @@ namespace ModernUI
         fileName.remove(QRegularExpression(QStringLiteral("[/\\\\]")));
         const auto path = QDir(dirPath).absoluteFilePath(fileName);
         if (QFileInfo::exists(path)) {
-            auto result = MessageBox::question(
+            auto result = QuickMessageBox::question(
                 m_dbWidget,
                 tr("Confirm overwrite"),
                 tr("Are you sure you want to overwrite the existing file \"%1\" with the attachment?").arg(fileName),
@@ -516,7 +518,7 @@ namespace ModernUI
         const bool ok = file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadUser | QFile::WriteUser)
                         && file.write(data) == data.size();
         if (!ok) {
-            MessageBox::warning(
+            QuickMessageBox::warning(
                 m_dbWidget, tr("Attachments"), tr("Unable to save attachments:\n%1").arg(file.errorString()));
             if (call.abandoned()) {
                 return;
@@ -530,7 +532,8 @@ namespace ModernUI
         SessionCall call(this);
         QString errorMessage;
         if (m_attachments->hasKey(name) && !m_attachments->openAttachment(name, &errorMessage)) {
-            MessageBox::warning(m_dbWidget, tr("Attachments"), tr("Unable to open attachment:\n%1").arg(errorMessage));
+            QuickMessageBox::warning(
+                m_dbWidget, tr("Attachments"), tr("Unable to open attachment:\n%1").arg(errorMessage));
             if (call.abandoned()) {
                 return;
             }
@@ -561,11 +564,11 @@ namespace ModernUI
         if (!m_attachments->hasKey(name)) {
             return;
         }
-        auto result = MessageBox::question(m_dbWidget,
-                                           tr("Confirm remove"),
-                                           tr("Are you sure you want to remove %n attachment(s)?", "", 1),
-                                           MessageBox::Remove | MessageBox::Cancel,
-                                           MessageBox::Cancel);
+        auto result = QuickMessageBox::question(m_dbWidget,
+                                                tr("Confirm remove"),
+                                                tr("Are you sure you want to remove %n attachment(s)?", "", 1),
+                                                MessageBox::Remove | MessageBox::Cancel,
+                                                MessageBox::Cancel);
         if (call.abandoned()) {
             return;
         }
@@ -615,11 +618,12 @@ namespace ModernUI
         if (!m_entry || m_entry->historyItems().isEmpty()) {
             return;
         }
-        auto result = MessageBox::question(m_dbWidget,
-                                           tr("Delete history?"),
-                                           tr("All previous versions of this entry will be deleted when you save."),
-                                           MessageBox::Delete | MessageBox::Cancel,
-                                           MessageBox::Cancel);
+        auto result =
+            QuickMessageBox::question(m_dbWidget,
+                                      tr("Delete history?"),
+                                      tr("All previous versions of this entry will be deleted when you save."),
+                                      MessageBox::Delete | MessageBox::Cancel,
+                                      MessageBox::Cancel);
         if (call.abandoned()) {
             return;
         }
@@ -960,12 +964,12 @@ namespace ModernUI
             return;
         }
         // Same confirmation as EditWidgetProperties::removeSelectedPluginData()
-        auto result = MessageBox::question(m_dbWidget,
-                                           tr("Delete plugin data?"),
-                                           tr("Do you really want to delete the selected plugin data?\n"
-                                              "This may cause the affected plugins to malfunction."),
-                                           MessageBox::Delete | MessageBox::Cancel,
-                                           MessageBox::Cancel);
+        auto result = QuickMessageBox::question(m_dbWidget,
+                                                tr("Delete plugin data?"),
+                                                tr("Do you really want to delete the selected plugin data?\n"
+                                                   "This may cause the affected plugins to malfunction."),
+                                                MessageBox::Delete | MessageBox::Cancel,
+                                                MessageBox::Cancel);
         if (call.abandoned()) {
             return;
         }
@@ -1010,10 +1014,10 @@ namespace ModernUI
             return;
         }
         // Same confirmation as DatabaseWidget::removePasskeyFromEntry(); applied on save
-        auto result = MessageBox::question(m_dbWidget,
-                                           tr("Remove passkey from entry"),
-                                           tr("Do you want to remove the passkey from this entry?"),
-                                           MessageBox::Remove | MessageBox::Cancel);
+        auto result = QuickMessageBox::question(m_dbWidget,
+                                                tr("Remove passkey from entry"),
+                                                tr("Do you want to remove the passkey from this entry?"),
+                                                MessageBox::Remove | MessageBox::Cancel);
         if (call.abandoned()) {
             return;
         }
@@ -1110,11 +1114,11 @@ namespace ModernUI
     {
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
-        auto result = MessageBox::question(m_dbWidget,
-                                           tr("Confirm Removal"),
-                                           tr("Are you sure you want to remove this attribute?"),
-                                           MessageBox::Remove | MessageBox::Cancel,
-                                           MessageBox::Cancel);
+        auto result = QuickMessageBox::question(m_dbWidget,
+                                                tr("Confirm Removal"),
+                                                tr("Are you sure you want to remove this attribute?"),
+                                                MessageBox::Remove | MessageBox::Cancel,
+                                                MessageBox::Cancel);
         if (call.abandoned()) {
             return {};
         }
@@ -1125,10 +1129,10 @@ namespace ModernUI
     {
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
-        auto answer = MessageBox::question(m_dbWidget,
-                                           tr("Confirm Remove TOTP Settings"),
-                                           tr("Are you sure you want to delete TOTP settings for this entry?"),
-                                           MessageBox::Delete | MessageBox::Cancel);
+        auto answer = QuickMessageBox::question(m_dbWidget,
+                                                tr("Confirm Remove TOTP Settings"),
+                                                tr("Are you sure you want to delete TOTP settings for this entry?"),
+                                                MessageBox::Delete | MessageBox::Cancel);
         if (call.abandoned()) {
             return {};
         }
@@ -1517,11 +1521,11 @@ namespace ModernUI
         // Closed while one of the dialogs below was open (lock, reload, another page): stop there
         SessionCall call(this);
         if (m_modified) {
-            auto result = MessageBox::question(m_dbWidget,
-                                               tr("Discard changes?"),
-                                               tr("You have unsaved changes to this entry."),
-                                               MessageBox::Discard | MessageBox::Cancel,
-                                               MessageBox::Cancel);
+            auto result = QuickMessageBox::question(m_dbWidget,
+                                                    tr("Discard changes?"),
+                                                    tr("You have unsaved changes to this entry."),
+                                                    MessageBox::Discard | MessageBox::Cancel,
+                                                    MessageBox::Cancel);
             if (call.abandoned()) {
                 return;
             }

@@ -30,11 +30,13 @@
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/quick/QuickBridge.h"
 #include "gui-modernui/quick/QuickDatabaseView.h"
+#include "gui-modernui/quick/QuickStartScreen.h"
 #include "gui-modernui/quick/QuickTopBar.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
 #include "gui/DatabaseTabWidget.h"
 #include "gui/DatabaseWidget.h"
+#include "gui/WelcomeWidget.h"
 
 namespace ModernUI::MainWindowChrome
 {
@@ -48,8 +50,9 @@ namespace ModernUI::MainWindowChrome
 
             // Idempotent: unchanged sheets and palettes are not re-applied (no restyle loops).
             // The Qt Quick top bar fills the toolbar edge to edge.
-            const auto sheet = theme.styleSheet()
-                               + QStringLiteral("\nQToolBar { padding: 0px; margin: 0px; border: none; spacing: 0px; }");
+            const auto sheet =
+                theme.styleSheet()
+                + QStringLiteral("\nQToolBar { padding: 0px; margin: 0px; border: none; spacing: 0px; }");
             if (toolBar->styleSheet() != sheet) {
                 toolBar->setStyleSheet(sheet);
             }
@@ -85,11 +88,15 @@ namespace ModernUI::MainWindowChrome
                 }
             }
 
-            // Status bar: same surface as the top bar instead of the default grey strip
+            // Status bar: what it shows (the entry count, the clipboard countdown) is in the view itself, as
+            // the count next to the list title and the copy notice. An empty strip would be left: hidden.
             auto statusBar = mainWindow->statusBar();
             statusBar->setProperty("modernChrome", true);
             if (statusBar->styleSheet() != sheet) {
                 statusBar->setStyleSheet(sheet);
+            }
+            if (!statusBar->isHidden()) {
+                statusBar->hide();
             }
         }
 
@@ -153,6 +160,8 @@ namespace ModernUI::MainWindowChrome
         }
         // The top bar is a QML scene driving the same actions and search widget
         QuickChrome::install(toolBar, tabWidget);
+        // No database open: the Modern start page, over the standard welcome page
+        QuickStartScreen::install(toolBar->window()->findChild<WelcomeWidget*>());
         if (!toolBar->property("modernChrome").toBool()) {
             toolBar->setProperty("modernChrome", true);
             new ThemeWatcher(toolBar);

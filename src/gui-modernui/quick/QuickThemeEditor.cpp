@@ -16,7 +16,11 @@
  */
 
 #include "QuickThemeEditor.h"
+
+#include "QuickDatabaseStyle.h"
 #include "QuickSession.h"
+#include "core/Database.h"
+#include "gui/DatabaseWidget.h"
 
 #include <QAction>
 #include <QColorDialog>
@@ -92,18 +96,88 @@ namespace ModernUI
         connect(Appearance::notifier(), &AppearanceNotifier::changed, this, &QuickThemeEditor::changed);
         // The application theme can also change from View > Theme or the system
         connect(QuickDatabaseView::sharedTheme(), &QuickTheme::changed, this, &QuickThemeEditor::changed);
+        // host is the database widget when the page is opened from a database
+        m_dbWidget = qobject_cast<DatabaseWidget*>(host);
+        if (m_dbWidget) {
+            connect(m_dbWidget, &DatabaseWidget::databaseModified, this, &QuickThemeEditor::changed);
+        }
+        // A database with a style of its own opens on it
+        m_databaseScope = databaseHasStyle();
     }
 
     template <typename F> void QuickThemeEditor::update(F&& change)
     {
-        Appearance appearance = Appearance::current();
+        Appearance appearance = working();
         change(appearance);
-        appearance.save(); // applies everywhere and emits Appearance::notifier()->changed()
+        if (m_databaseScope && database()) {
+            // Only this database: kept in the file, picked up by its view (QuickDatabaseView)
+            auto style = DatabaseStyle::read(database());
+            style.appearance = appearance;
+            DatabaseStyle::write(database(), style);
+            emit changed();
+        } else {
+            appearance.save(); // applies everywhere and emits Appearance::notifier()->changed()
+        }
         setMessage({});
+    }
+
+    QSharedPointer<Database> QuickThemeEditor::database() const
+    {
+        return m_dbWidget && !m_dbWidget->isLocked() ? m_dbWidget->database() : QSharedPointer<Database>();
+    }
+
+    // What is being edited: the style of this database, or the appearance of the application
+    Appearance QuickThemeEditor::working() const
+    {
+        if (m_databaseScope && database()) {
+            if (const auto style = DatabaseStyle::read(database()); style.appearance) {
+                return *style.appearance;
+            }
+        }
+        return Appearance::current();
+    }
+
+    bool QuickThemeEditor::databaseAvailable() const
+    {
+        return !database().isNull();
+    }
+
+    bool QuickThemeEditor::databaseScope() const
+    {
+        return m_databaseScope && databaseAvailable();
+    }
+
+    void QuickThemeEditor::setDatabaseScope(bool scope)
+    {
+        if (scope != m_databaseScope) {
+            m_databaseScope = scope;
+            setMessage({});
+            emit changed();
+        }
+    }
+
+    bool QuickThemeEditor::databaseHasStyle() const
+    {
+        return database() && DatabaseStyle::read(database()).isSet();
+    }
+
+    void QuickThemeEditor::removeDatabaseStyle()
+    {
+        if (database()) {
+            DatabaseStyle::write(database(), DatabaseStyle());
+            setMessage(tr("This database uses the application's appearance again."));
+            emit changed();
+        }
     }
 
     bool QuickThemeEditor::appIsDark() const
     {
+        if (m_databaseScope && database()) {
+            const auto mode = DatabaseStyle::read(database()).mode;
+            if (mode != QLatin1String("auto")) {
+                return mode == QLatin1String("dark");
+            }
+        }
         // Follows a light/dark choice that is still being applied (see setMode)
         return Theme::current().isDark();
     }
@@ -145,11 +219,11 @@ namespace ModernUI
     QVariantList QuickThemeEditor::areas() const
     {
         QVariantList list;
-        const auto& appearance = Appearance::current();
+        const auto appearance = working();
         const bool dark = appIsDark();
         for (const auto role : Appearance::colorRoles()) {
             const QColor custom = appearance.panelColor(role, dark);
-            const auto theme = Theme::forPanel(role == ColorRole::Cards ? ColorRole::Details : role);
+            const auto theme = Theme::forPanel(role == ColorRole::Cards ? ColorRole::Details : role, appearance, dark);
             const QColor shown = custom.isValid()             ? custom
                                  : role == ColorRole::Cards   ? theme.colors().surface
                                  : role == ColorRole::Sidebar ? theme.colors().sidebar
@@ -175,9 +249,9 @@ namespace ModernUI
                                 {QStringLiteral("foreground"), fg},
                                 {QStringLiteral("background"), bg}};
         };
-        const auto sidebar = Theme::forPanel(ColorRole::Sidebar).colors();
-        const auto entries = Theme::forPanel(ColorRole::List).colors();
-        const auto details = Theme::forPanel(ColorRole::Details).colors();
+        const auto sidebar = Theme::forPanel(ColorRole::Sidebar, working(), appIsDark()).colors();
+        const auto entries = Theme::forPanel(ColorRole::List, working(), appIsDark()).colors();
+        const auto details = Theme::forPanel(ColorRole::Details, working(), appIsDark()).colors();
         add(tr("Sidebar text"), sidebar.textPrimary, sidebar.sidebar, 4.5);
         add(tr("Entry list text"), entries.textPrimary, entries.content, 4.5);
         add(tr("Secondary text"), entries.textSecondary, entries.content, 4.5);
@@ -190,52 +264,52 @@ namespace ModernUI
 
     QString QuickThemeEditor::accent() const
     {
-        return Appearance::current().accent;
+        return working().accent;
     }
 
     QColor QuickThemeEditor::accentColor() const
     {
-        return Appearance::current().accentColor(appIsDark());
+        return working().accentColor(appIsDark());
     }
 
     bool QuickThemeEditor::customAccent() const
     {
-        return Appearance::current().hasCustomAccent();
+        return working().hasCustomAccent();
     }
 
     QString QuickThemeEditor::palette() const
     {
-        return Appearance::current().matchingPalette();
+        return working().matchingPalette();
     }
 
     QString QuickThemeEditor::density() const
     {
-        return enumName(Appearance::current().density, DensityIds);
+        return enumName(working().density, DensityIds);
     }
 
     QString QuickThemeEditor::corners() const
     {
-        return enumName(Appearance::current().corners, CornerIds);
+        return enumName(working().corners, CornerIds);
     }
 
     QString QuickThemeEditor::avatarStyle() const
     {
-        return enumName(Appearance::current().avatarStyle, AvatarIds);
+        return enumName(working().avatarStyle, AvatarIds);
     }
 
     bool QuickThemeEditor::secondaryLine() const
     {
-        return Appearance::current().showSecondaryLine;
+        return working().showSecondaryLine;
     }
 
     QString QuickThemeEditor::tagStyle() const
     {
-        return enumName(Appearance::current().tagStyle, TagStyleIds);
+        return enumName(working().tagStyle, TagStyleIds);
     }
 
     QString QuickThemeEditor::tagTint() const
     {
-        return enumName(Appearance::current().tagTint, TagTintIds);
+        return enumName(working().tagTint, TagTintIds);
     }
 
     bool QuickThemeEditor::editingDark() const
@@ -245,6 +319,9 @@ namespace ModernUI
 
     QString QuickThemeEditor::mode() const
     {
+        if (m_databaseScope && database()) {
+            return DatabaseStyle::read(database()).mode;
+        }
         if (!m_pendingMode.isEmpty()) {
             return m_pendingMode;
         }
@@ -365,6 +442,14 @@ namespace ModernUI
         if (!actions.contains(theme) || mode() == theme) {
             return;
         }
+        if (m_databaseScope && database()) {
+            // Light or dark for this database only: nothing of the application changes
+            auto style = DatabaseStyle::read(database());
+            style.mode = theme;
+            DatabaseStyle::write(database(), style);
+            emit changed();
+            return;
+        }
         // Application::applyTheme() restyles every widget of the application, the Classic ones behind this
         // interface included, and blocks for the better part of a second. Paint the Qt Quick scene in the new
         // theme first and run that call once the frame is on screen, so the click answers at once.
@@ -427,6 +512,10 @@ namespace ModernUI
 
     void QuickThemeEditor::resetToDefaults()
     {
+        if (m_databaseScope && database()) {
+            update([](Appearance& a) { a = Appearance::defaults(); });
+            return;
+        }
         Appearance::defaults().save();
         setMessage({});
     }

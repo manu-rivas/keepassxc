@@ -32,8 +32,10 @@
 #include "gui-modernui/components/Components.h"
 #include "gui-modernui/quick/QuickBridge.h"
 #include "gui-modernui/quick/QuickDatabaseView.h"
+#include "gui-modernui/quick/QuickUnlockScreen.h"
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
+#include "gui/DatabaseOpenWidget.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/entry/EditEntryWidget.h"
 #include "gui/entry/EntryView.h"
@@ -63,6 +65,8 @@ namespace ModernUI
         view->m_unlockWidget = dbWidget->findChild<QWidget*>(QStringLiteral("databaseOpenWidget"));
         if (view->m_unlockWidget) {
             view->m_unlockWidget->setAttribute(Qt::WA_StyledBackground);
+            // The Qt Quick unlock page is drawn over the standard one, which keeps doing the unlocking
+            QuickUnlockScreen::install(qobject_cast<DatabaseOpenWidget*>(view->m_unlockWidget));
         }
         // Standard pages still reachable ("More options" of the editors, history, database settings) get the
         // Modern form styling. Style sheet and palette only: their logic, validation and saving are unchanged.

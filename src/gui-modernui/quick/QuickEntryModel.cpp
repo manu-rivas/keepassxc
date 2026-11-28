@@ -25,10 +25,11 @@
 
 #include "core/Config.h"
 #include "core/Entry.h"
+#include "core/EntryAttachments.h"
 #include "core/EntryAttributes.h"
 #include "core/EntryPlaceholders.h"
 #include "core/Global.h"
-#include "core/EntryAttachments.h"
+#include "core/Group.h"
 #include "gui/entry/EntryModel.h"
 #include "gui/entry/EntryView.h"
 
@@ -63,13 +64,15 @@ namespace ModernUI
             beginResetModel();
             endResetModel();
         });
-        connect(source, &QAbstractItemModel::rowsAboutToBeInserted, this, [this](const QModelIndex&, int first, int last) {
-            beginInsertRows({}, first, last);
-        });
+        connect(source,
+                &QAbstractItemModel::rowsAboutToBeInserted,
+                this,
+                [this](const QModelIndex&, int first, int last) { beginInsertRows({}, first, last); });
         connect(source, &QAbstractItemModel::rowsInserted, this, [this] { endInsertRows(); });
-        connect(source, &QAbstractItemModel::rowsAboutToBeRemoved, this, [this](const QModelIndex&, int first, int last) {
-            beginRemoveRows({}, first, last);
-        });
+        connect(source,
+                &QAbstractItemModel::rowsAboutToBeRemoved,
+                this,
+                [this](const QModelIndex&, int first, int last) { beginRemoveRows({}, first, last); });
         connect(source, &QAbstractItemModel::rowsRemoved, this, [this] { endRemoveRows(); });
         connect(source,
                 &QAbstractItemModel::rowsAboutToBeMoved,
@@ -131,6 +134,9 @@ namespace ModernUI
             {HasAttachmentsRole, "hasAttachments"},
             {TextColorRole, "textColor"},
             {BackgroundColorRole, "backgroundColor"},
+            {SectionRole, "section"},
+            {FavoriteRole, "favorite"},
+            {SubgroupRole, "subgroup"},
         };
     }
 
@@ -144,9 +150,7 @@ namespace ModernUI
         if (!entry) {
             return {};
         }
-        const auto shown = [entry](const QString& raw) {
-            return DisplayText::resolve(entry, raw);
-        };
+        const auto shown = [entry](const QString& raw) { return DisplayText::resolve(entry, raw); };
         QString text;
         QString key;
         switch (column) {
@@ -159,7 +163,7 @@ namespace ModernUI
                 return {};
             }
             text = config()->get(Config::GUI_HideUsernames).toBool() ? QString(QChar(0x25cf)).repeated(6)
-                                                                       : shown(entry->username());
+                                                                     : shown(entry->username());
             key = EntryAttributes::UserNameKey;
             break;
         case EntryModel::Url:
@@ -179,7 +183,7 @@ namespace ModernUI
     {
         // Only the roles of this model, on its single column: nothing of the Classic model passes through
         if (!index.isValid() || index.model() != this || index.column() != 0 || role < TitleRole
-            || role > BackgroundColorRole) {
+            || role > SubgroupRole) {
             return {};
         }
         switch (role) {
@@ -193,6 +197,10 @@ namespace ModernUI
             const auto username = columnText(index, EntryModel::Username);
             return username.isEmpty() ? columnText(index, EntryModel::Url) : username;
         }
+        case SectionRole: {
+            const auto title = columnText(index, EntryModel::Title).trimmed();
+            return !title.isEmpty() && title.at(0).isLetter() ? QString(title.at(0).toUpper()) : QStringLiteral("#");
+        }
         default:
             break;
         }
@@ -205,6 +213,7 @@ namespace ModernUI
             case ExpiredRole:
             case HasTotpRole:
             case HasAttachmentsRole:
+            case FavoriteRole:
                 return false;
             default:
                 return QString();
@@ -223,6 +232,11 @@ namespace ModernUI
             return entry->hasTotp();
         case HasAttachmentsRole:
             return !entry->attachments()->isEmpty();
+        case FavoriteRole:
+            return entry->tagList().contains(QStringLiteral("Favorite"));
+        case SubgroupRole:
+            return m_listedGroup && entry->group() && entry->group() != m_listedGroup ? entry->group()->name()
+                                                                                      : QString();
         case TextColorRole: {
             const QColor color(entry->foregroundColor());
             return color.isValid() ? color.name() : QString();
@@ -233,6 +247,17 @@ namespace ModernUI
         }
         default:
             return {};
+        }
+    }
+
+    void QuickEntryModel::setListedGroup(const Group* group)
+    {
+        if (group == m_listedGroup) {
+            return;
+        }
+        m_listedGroup = group;
+        if (rowCount() > 0) {
+            emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {SubgroupRole});
         }
     }
 
