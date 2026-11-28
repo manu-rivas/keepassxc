@@ -115,13 +115,27 @@ ColumnLayout {
         }
     }
 
-    Component.onCompleted: {
+    // Key components as the database has them now; nothing typed is kept
+    function resetCredentials() {
         const s = {}
         for (const c of security.components)
             s[c.id] = c.added ? "keep" : "none"
         page.states = s
         page.previous = Object.assign({}, s)
         page.additional = s.keyFile === "keep" || s.challengeResponse === "keep"
+        passwordInput.text = ""
+        repeatInput.text = ""
+        page.quality = -1
+        page.mismatch = false
+        page.keyFilePath = ""
+    }
+    Connections {
+        target: security
+        function onCredentialsApplied() { page.resetCredentials() }
+    }
+
+    Component.onCompleted: {
+        resetCredentials()
         const e = page.initial
         page.advanced = e.advanced === true
         page.decryptionTime = e.decryptionTime || 1000
@@ -166,17 +180,19 @@ ColumnLayout {
             RowLayout {
                 spacing: 10
                 ModernIcon { name: card.iconName; size: 16; color: page.pal.accent }
-                Text { text: card.title; font: theme.bodyStrongFont; color: page.pal.cardText }
+                Text { textFormat: Text.PlainText; text: card.title; font: theme.bodyStrongFont; color: page.pal.cardText }
             }
         }
     }
     component Caption: Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         font: theme.captionFont
         color: page.pal.cardTextSecondary
         wrapMode: Text.WordWrap
     }
     component Label: Text {
+        textFormat: Text.PlainText
         font: theme.bodyFont
         color: page.pal.cardText
     }
@@ -201,6 +217,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Text {
+            textFormat: Text.PlainText
             text: keyComponent.info.title || ""
             font: theme.bodyStrongFont
             color: page.pal.cardText
@@ -213,7 +230,8 @@ ColumnLayout {
             color: page.pal.cardTextSecondary
             linkColor: page.pal.accent
             wrapMode: Text.WordWrap
-            onLinkActivated: (link) => Qt.openUrlExternally(link)
+            // Links come from translated texts: only web links are opened
+            onLinkActivated: (link) => { if (link.startsWith("https://")) Qt.openUrlExternally(link) }
             HoverHandler { cursorShape: parent.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }
         TextButton {
@@ -232,6 +250,7 @@ ColumnLayout {
                 spacing: 8
                 ModernIcon { name: "check"; size: 14; color: page.pal.success }
                 Text {
+                    textFormat: Text.PlainText
                     objectName: "modernQuickSecuritySet_" + keyComponent.componentId
                     text: keyComponent.info.setText || ""
                     font: theme.bodyFont
@@ -297,6 +316,8 @@ ColumnLayout {
                     IconButton {
                         id: revealButton
                         property bool revealed: false
+                        // Leaving the form (cancel, saved) hides the next password typed here again
+                        onVisibleChanged: if (!visible) revealed = false
                         iconName: revealed ? "eye-off" : "eye"
                         text: revealed ? qsTr("Hide password") : qsTr("Show password")
                         pal: page.pal
@@ -330,6 +351,7 @@ ColumnLayout {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: strengthLabel
                     objectName: "modernQuickSecurityStrength"
                     anchors.verticalCenter: parent.verticalCenter
@@ -469,6 +491,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Label { Layout.fillWidth: true; text: page.texts.decryptionTime }
                 Text {
+                    textFormat: Text.PlainText
                     objectName: "modernQuickSecurityDecryptionTimeText"
                     text: security.timeText(page.decryptionTime)
                     font: theme.bodyStrongFont
@@ -533,6 +556,7 @@ ColumnLayout {
                 valueRole: "value"
                 model: [{ value: false, label: page.texts.kdbx4 }, { value: true, label: page.texts.kdbx3 }]
                 currentIndex: page.kdbx3 ? 1 : 0
+                // A fixed, translated text (never database content)
                 ToolTip.visible: hovered
                 ToolTip.text: page.texts.formatTip
                 Accessible.name: page.texts.format

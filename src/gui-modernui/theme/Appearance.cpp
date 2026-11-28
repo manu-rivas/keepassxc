@@ -100,7 +100,6 @@ namespace ModernUI
             a.showSecondaryLine = config()->get(Config::GUI_ModernShowSecondaryLine).toBool();
             a.tagStyle = TagStyleNames.fromString(config()->get(Config::GUI_ModernTagStyle).toString(), a.tagStyle);
             a.tagTint = TagTintNames.fromString(config()->get(Config::GUI_ModernTagTint).toString(), a.tagTint);
-            a.customStyleSheet = config()->get(Config::GUI_ModernCustomStyleSheet).toString();
             a.colorsLight = Appearance::parseColors(config()->get(Config::GUI_ModernColorsLight).toString());
             a.colorsDark = Appearance::parseColors(config()->get(Config::GUI_ModernColorsDark).toString());
             return a;
@@ -332,7 +331,6 @@ namespace ModernUI
         config()->set(Config::GUI_ModernShowSecondaryLine, showSecondaryLine);
         config()->set(Config::GUI_ModernTagStyle, TagStyleNames.toString(tagStyle));
         config()->set(Config::GUI_ModernTagTint, TagTintNames.toString(tagTint));
-        config()->set(Config::GUI_ModernCustomStyleSheet, customStyleSheet);
         reload();
     }
 
@@ -386,38 +384,6 @@ namespace ModernUI
         return density == Density::Compact ? 4 : density == Density::Spacious ? 9 : 7;
     }
 
-    QString Appearance::loadCustomStyleSheet(const QString& path, QString* error)
-    {
-        auto fail = [error](const QString& message) {
-            if (error) {
-                *error = message;
-            }
-            return QString();
-        };
-        if (path.isEmpty()) {
-            return {};
-        }
-        const QFileInfo info(path);
-        if (!info.exists() || !info.isFile()) {
-            return fail(QObject::tr("The style sheet file does not exist."));
-        }
-        if (info.size() > MaxCustomStyleSheetSize) {
-            return fail(QObject::tr("The style sheet file is too large (maximum 256 KB)."));
-        }
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            return fail(QObject::tr("The style sheet file could not be read."));
-        }
-        auto qss = QString::fromUtf8(file.read(MaxCustomStyleSheetSize));
-        // A theme must never weaken password masking: drop the "show typed character" delay.
-        static const QRegularExpression maskDelay(QStringLiteral("lineedit-password-mask-delay\\s*:[^;}]*;?"),
-                                                  QRegularExpression::CaseInsensitiveOption);
-        qss.remove(maskDelay);
-        if (error) {
-            error->clear();
-        }
-        return qss;
-    }
     namespace
     {
         const QString ThemeFormat = QStringLiteral("keepassxc-modern-theme");
@@ -496,7 +462,7 @@ namespace ModernUI
             return fail(QObject::tr("This theme was made for a different version of KeePassXC."));
         }
 
-        Appearance appearance = current(); // keeps the custom style sheet (a theme never sets it)
+        Appearance appearance = current();
         const auto accentValue = object.value(QStringLiteral("accent")).toString();
         if (HexColor.match(accentValue).hasMatch()) {
             appearance.accent = accentValue.toLower();

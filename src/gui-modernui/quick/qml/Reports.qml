@@ -40,6 +40,7 @@ Rectangle {
     }
 
     component Caption: Text {
+        textFormat: Text.PlainText
         font: theme.captionFont
         color: view.pal.cardTextSecondary
     }
@@ -55,9 +56,10 @@ Rectangle {
             text: toggleLabel.text
             onClicked: parent.toggled(checked)
         }
-        Text { id: toggleLabel; font: theme.bodyFont; color: view.pal.cardText }
+        Text { textFormat: Text.PlainText; id: toggleLabel; font: theme.bodyFont; color: view.pal.cardText }
     }
     component EmptyNote: Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         Layout.topMargin: 24
         horizontalAlignment: Text.AlignHCenter
@@ -118,6 +120,7 @@ Rectangle {
             spacing: 12
             ModernIcon { name: "activity"; size: 18; color: view.pal.accent }
             Text {
+                textFormat: Text.PlainText
                 text: qsTr("Database Reports")
                 font: theme.titleFont
                 color: view.pal.textPrimary
@@ -286,6 +289,7 @@ Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 12
                                 Text {
+                                    textFormat: Text.PlainText
                                     Layout.preferredWidth: parent.width * 0.4
                                     Layout.alignment: Qt.AlignTop
                                     text: modelData.name
@@ -306,6 +310,7 @@ Rectangle {
                                             color: view.pal.error
                                         }
                                         Text {
+                                            textFormat: Text.PlainText
                                             Layout.fillWidth: true
                                             text: modelData.value.length > 0 ? modelData.value : "–"
                                             font: theme.bodyStrongFont
@@ -426,6 +431,7 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 2
                     Text {
+                        textFormat: Text.PlainText
                         id: titleText
                         Layout.fillWidth: true
                         font: theme.bodyStrongFont
@@ -434,6 +440,7 @@ Rectangle {
                     }
                     Caption { Layout.fillWidth: true; text: card.path; elide: Text.ElideMiddle }
                     Text {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         visible: card.detail.length > 0
                         text: card.detail
@@ -455,6 +462,7 @@ Rectangle {
                     border.width: 1
                     border.color: card.badgeColor
                     Text {
+                        textFormat: Text.PlainText
                         id: badgeText
                         anchors.centerIn: parent
                         width: Math.min(implicitWidth, 204)

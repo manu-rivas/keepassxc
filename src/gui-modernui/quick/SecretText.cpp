@@ -21,6 +21,7 @@
 #include <QPainter>
 
 #include "QuickBridge.h"
+#include "core/Config.h"
 
 namespace ModernUI
 {
@@ -42,6 +43,15 @@ namespace ModernUI
                 grouped += code[i];
             }
             return grouped;
+        }
+
+        // The "hide in the preview panel" settings are enforced here, not only by hiding a button in QML
+        bool revealAllowed(SecretText::Kind kind)
+        {
+            return !config()
+                        ->get(kind == SecretText::Totp ? Config::Security_HideTotpPreviewPanel
+                                                       : Config::Security_HidePasswordPreviewPanel)
+                        .toBool();
         }
     } // namespace
 
@@ -108,6 +118,9 @@ namespace ModernUI
 
     void SecretText::setRevealed(bool revealed)
     {
+        if (revealed && !revealAllowed(m_kind)) {
+            revealed = false;
+        }
         if (m_revealed == revealed) {
             return;
         }
@@ -169,7 +182,8 @@ namespace ModernUI
     void SecretText::paint(QPainter* painter)
     {
         QString text;
-        if (m_revealed && m_bridge) {
+        // The setting is checked again at paint time: it can change while a value is revealed
+        if (m_revealed && m_bridge && revealAllowed(m_kind)) {
             text = m_bridge->secretValue(m_kind == Totp ? QuickBridge::Secret::Totp : QuickBridge::Secret::Password);
             if (m_kind == Totp) {
                 text = formatTotp(text);

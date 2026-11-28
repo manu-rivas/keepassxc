@@ -17,6 +17,8 @@
 
 #include "QuickImageProvider.h"
 
+#include "QuickDisplayText.h"
+
 #include <QHash>
 #include <QIcon>
 #include <QPointer>
@@ -92,8 +94,9 @@ namespace ModernUI
             const auto uuid = Tools::hexToUuid(parts[2]);
             if (parts[0] == QLatin1String("avatar") && root) {
                 if (auto entry = root->findEntryByUuid(uuid)) {
+                    // The avatar draws the title's initial: not the first character of a secret
                     pixmap = entryAvatarPixmap(entry,
-                                               entry->resolveMultiplePlaceholders(entry->title()),
+                                               DisplayText::resolve(entry, entry->title()),
                                                target.width(),
                                                Theme::forPanel(ColorRole::List),
                                                1.0);

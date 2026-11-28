@@ -44,6 +44,7 @@ Rectangle {
                     Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 contentItem: Text {
+                    textFormat: Text.PlainText
                     id: label
                     text: segment.text
                     horizontalAlignment: Text.AlignHCenter

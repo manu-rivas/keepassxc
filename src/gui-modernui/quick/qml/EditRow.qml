@@ -50,6 +50,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
         Text {
+            textFormat: Text.PlainText
             text: row.label
             font: theme.captionFont
             color: field.activeFocus ? row.pal.accent : row.pal.textSecondary

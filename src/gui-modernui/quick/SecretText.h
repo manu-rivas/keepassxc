@@ -34,6 +34,7 @@ namespace ModernUI
      * The value is read from QuickBridge::secretValue() inside paint() and only lives in a local string for
      * the duration of the paint call. It is never a property, a binding value, an accessible name or a
      * tooltip. While not revealed, a fixed number of bullets is drawn (the length is not disclosed).
+     * Revealing is refused here when the "hide ... in the entry preview panel" setting of that secret is on.
      * QML type: Modern.SecretText (registered by QuickDatabaseView).
      */
     class SecretText : public QQuickPaintedItem

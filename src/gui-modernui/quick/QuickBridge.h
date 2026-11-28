@@ -193,6 +193,8 @@ namespace ModernUI
         Q_INVOKABLE void removeTagRow(int row);
         // Image provider id of a group's icon ("group/<uuid>")
         Q_INVOKABLE QString groupIcon(const QModelIndex& index) const;
+        // "#rrggbb" or empty (QuickGroupEditor::groupColor)
+        Q_INVOKABLE QString groupColor(const QModelIndex& index) const;
         // Clears the clipboard now (same as the clipboard timeout expiring)
         Q_INVOKABLE void clearClipboard();
         // Existing context menus of the main window, at the mouse position
@@ -230,6 +232,8 @@ namespace ModernUI
 
     private:
         Entry* currentEntry() const;
+        Group* groupAt(const QModelIndex& index) const;
+        void keepUnsavedEdits(const QString& reason);
         bool selectRow(int row);
         void triggerAction(const char* objectName);
         void emitCurrentChanged();
@@ -246,6 +250,7 @@ namespace ModernUI
         QuickPasswordGenerator* m_generator;
         int m_imageKey;
         QPointer<QuickEntryEditor> m_editor;
+        bool m_askingToKeepEdits = false;
         QPointer<QuickGroupEditor> m_groupEditor;
         QString m_page;
         QPointer<QuickReports> m_reports;

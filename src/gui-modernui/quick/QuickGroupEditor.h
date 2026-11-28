@@ -56,6 +56,7 @@ namespace ModernUI
         Q_PROPERTY(QString sequence READ sequence CONSTANT)
         Q_PROPERTY(int iconNumber READ iconNumber CONSTANT)
         Q_PROPERTY(QString iconUuid READ iconUuid CONSTANT)
+        Q_PROPERTY(QString color READ color CONSTANT)
         Q_PROPERTY(ModernUI::QuickIconLibrary* icons READ icons CONSTANT)
         Q_PROPERTY(int entryCount READ entryCount CONSTANT)
         Q_PROPERTY(int groupCount READ groupCount CONSTANT)
@@ -94,6 +95,12 @@ namespace ModernUI
         QString sequence() const;
         int iconNumber() const;
         QString iconUuid() const;
+        QString color() const;
+        // The color of a group in the sidebar ("#rrggbb" or empty). KDBX has no such field for groups: it
+        // is kept in the group's custom data, where other KeePass programs leave it alone.
+        static QString groupColor(const Group* group);
+        static void setGroupColor(Group* group, const QString& color);
+        static const QString ColorKey;
         QuickIconLibrary* icons() const;
         int entryCount() const;
         int groupCount() const;
@@ -115,6 +122,8 @@ namespace ModernUI
          * 2 disable), customSequence, sequence, iconNumber, iconUuid, applyIconTo ("none", "groups",
          * "entries", "all"), browser ({option key: tri-state}).
          */
+        // Color dialog; returns the picked "#rrggbb", or `current` when cancelled
+        Q_INVOKABLE QString pickColor(const QString& current);
         Q_INVOKABLE bool save(const QVariantMap& form);
         Q_INVOKABLE void cancel();
         // Saves when needed, then opens the standard editor on its KeeShare page
@@ -124,6 +133,8 @@ namespace ModernUI
         void finished(Group* savedGroup);
         void moreOptionsRequested(Group* group);
         void modifiedChanged();
+        // Asks the page to save its form now (QuickBridge, before a lock or reload takes the database away)
+        void commitRequested();
         void errorChanged();
         void customDataChanged();
 

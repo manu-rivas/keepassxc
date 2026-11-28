@@ -16,6 +16,7 @@
  */
 
 #include "QuickEntryEditor.h"
+#include "QuickSession.h"
 
 #include <QColorDialog>
 #include <QDir>
@@ -171,6 +172,7 @@ namespace ModernUI
     {
         m_source = source;
         m_fieldKeys.clear();
+        m_concealedValues.clear();
         m_attachments->clear();
         if (source) {
             for (const auto& key : source->attributes()->customKeys()) {
@@ -252,7 +254,8 @@ namespace ModernUI
         QVariantList list;
         for (const auto& key : m_fieldKeys) {
             list << QVariantMap{{QStringLiteral("name"), key},
-                                {QStringLiteral("protected"), m_source && m_source->attributes()->isProtected(key)}};
+                                {QStringLiteral("protected"), m_source && m_source->attributes()->isProtected(key)},
+                                {QStringLiteral("hasValue"), m_source && !m_source->attributes()->value(key).isEmpty()}};
         }
         return list;
     }
@@ -403,12 +406,17 @@ namespace ModernUI
 
     void QuickEntryEditor::addAttachments()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_dbWidget) {
             return;
         }
         // Same checks as EntryAttachmentsWidget::insertAttachments()
         const auto fileNames =
             fileDialog()->getOpenFileNames(m_dbWidget, tr("Select files"), FileDialog::getLastDir("attachments"));
+        if (call.abandoned()) {
+            return;
+        }
         if (fileNames.isEmpty()) {
             return;
         }
@@ -424,6 +432,9 @@ namespace ModernUI
                         .arg(info.fileName()),
                     MessageBox::Overwrite | MessageBox::No,
                     MessageBox::No);
+                if (call.abandoned()) {
+                    return;
+                }
                 if (result == MessageBox::No) {
                     continue;
                 }
@@ -438,6 +449,9 @@ namespace ModernUI
                         .arg(info.fileName(), QString::number(megabytes, 'f', 1)),
                     MessageBox::Yes | MessageBox::No,
                     MessageBox::No);
+                if (call.abandoned()) {
+                    return;
+                }
                 if (result == MessageBox::No) {
                     continue;
                 }
@@ -455,6 +469,9 @@ namespace ModernUI
                 m_dbWidget,
                 tr("Attachments"),
                 tr("Unable to open file(s):\n%1", "", errors.size()).arg(errors.join(QLatin1Char('\n'))));
+            if (call.abandoned()) {
+                return;
+            }
         }
         setModified(true);
         emit attachmentsChanged();
@@ -462,12 +479,17 @@ namespace ModernUI
 
     void QuickEntryEditor::saveAttachment(const QString& name)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_dbWidget || !m_attachments->hasKey(name)) {
             return;
         }
         // Same as EntryAttachmentsWidget::saveSelectedAttachments() for one attachment
         const auto dirPath = fileDialog()->getExistingDirectory(
             m_dbWidget, tr("Save attachments"), FileDialog::getLastDir("attachments"));
+        if (call.abandoned()) {
+            return;
+        }
         if (dirPath.isEmpty()) {
             return;
         }
@@ -482,6 +504,9 @@ namespace ModernUI
                 tr("Are you sure you want to overwrite the existing file \"%1\" with the attachment?").arg(fileName),
                 MessageBox::Overwrite | MessageBox::Cancel,
                 MessageBox::Cancel);
+            if (call.abandoned()) {
+                return;
+            }
             if (result != MessageBox::Overwrite) {
                 return;
             }
@@ -493,14 +518,22 @@ namespace ModernUI
         if (!ok) {
             MessageBox::warning(
                 m_dbWidget, tr("Attachments"), tr("Unable to save attachments:\n%1").arg(file.errorString()));
+            if (call.abandoned()) {
+                return;
+            }
         }
     }
 
     void QuickEntryEditor::openAttachment(const QString& name)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         QString errorMessage;
         if (m_attachments->hasKey(name) && !m_attachments->openAttachment(name, &errorMessage)) {
             MessageBox::warning(m_dbWidget, tr("Attachments"), tr("Unable to open attachment:\n%1").arg(errorMessage));
+            if (call.abandoned()) {
+                return;
+            }
         }
     }
 
@@ -523,6 +556,8 @@ namespace ModernUI
 
     void QuickEntryEditor::removeAttachment(const QString& name)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_attachments->hasKey(name)) {
             return;
         }
@@ -531,6 +566,9 @@ namespace ModernUI
                                            tr("Are you sure you want to remove %n attachment(s)?", "", 1),
                                            MessageBox::Remove | MessageBox::Cancel,
                                            MessageBox::Cancel);
+        if (call.abandoned()) {
+            return;
+        }
         if (result == MessageBox::Remove) {
             m_attachments->remove(name);
             setModified(true);
@@ -572,6 +610,8 @@ namespace ModernUI
 
     void QuickEntryEditor::deleteAllHistory()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_entry || m_entry->historyItems().isEmpty()) {
             return;
         }
@@ -580,6 +620,9 @@ namespace ModernUI
                                            tr("All previous versions of this entry will be deleted when you save."),
                                            MessageBox::Delete | MessageBox::Cancel,
                                            MessageBox::Cancel);
+        if (call.abandoned()) {
+            return;
+        }
         if (result != MessageBox::Delete) {
             return;
         }
@@ -776,11 +819,16 @@ namespace ModernUI
 
     QString QuickEntryEditor::browsePrivateKey()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_dbWidget) {
             return {};
         }
         auto fileName =
             fileDialog()->getOpenFileName(m_dbWidget, tr("Select private key"), FileDialog::getLastDir("sshagent"));
+        if (call.abandoned()) {
+            return {};
+        }
         if (!fileName.isEmpty()) {
             FileDialog::saveLastDir("sshagent", fileName);
             setModified(true);
@@ -857,7 +905,12 @@ namespace ModernUI
 
     QString QuickEntryEditor::pickColor(const QString& current)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         const auto color = QColorDialog::getColor(QColor(current), m_dbWidget);
+        if (call.abandoned()) {
+            return {};
+        }
         if (!color.isValid()) {
             return current;
         }
@@ -901,6 +954,8 @@ namespace ModernUI
 
     void QuickEntryEditor::removeCustomData(const QString& key)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_entry || !m_entry->customData()->contains(key) || m_removedCustomData.contains(key)) {
             return;
         }
@@ -911,6 +966,9 @@ namespace ModernUI
                                               "This may cause the affected plugins to malfunction."),
                                            MessageBox::Delete | MessageBox::Cancel,
                                            MessageBox::Cancel);
+        if (call.abandoned()) {
+            return;
+        }
         if (result == MessageBox::Delete) {
             m_removedCustomData << key;
             setModified(true);
@@ -946,6 +1004,8 @@ namespace ModernUI
 
     void QuickEntryEditor::removePasskey()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!hasPasskey()) {
             return;
         }
@@ -954,6 +1014,9 @@ namespace ModernUI
                                            tr("Remove passkey from entry"),
                                            tr("Do you want to remove the passkey from this entry?"),
                                            MessageBox::Remove | MessageBox::Cancel);
+        if (call.abandoned()) {
+            return;
+        }
         if (result == MessageBox::Remove) {
             m_removePasskey = true;
             setModified(true);
@@ -1045,20 +1108,30 @@ namespace ModernUI
 
     bool QuickEntryEditor::confirmRemoveAttribute()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto result = MessageBox::question(m_dbWidget,
                                            tr("Confirm Removal"),
                                            tr("Are you sure you want to remove this attribute?"),
                                            MessageBox::Remove | MessageBox::Cancel,
                                            MessageBox::Cancel);
+        if (call.abandoned()) {
+            return {};
+        }
         return result == MessageBox::Remove;
     }
 
     bool QuickEntryEditor::confirmRemoveTotp()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto answer = MessageBox::question(m_dbWidget,
                                            tr("Confirm Remove TOTP Settings"),
                                            tr("Are you sure you want to delete TOTP settings for this entry?"),
                                            MessageBox::Delete | MessageBox::Cancel);
+        if (call.abandoned()) {
+            return {};
+        }
         if (answer == MessageBox::Delete) {
             setModified(true);
             return true;
@@ -1101,9 +1174,35 @@ namespace ModernUI
 
     void QuickEntryEditor::fillField(int index, QQuickItem* input) const
     {
-        if (input && m_source && index >= 0 && index < m_fieldKeys.size()) {
+        if (!input || !m_source || index < 0 || index >= m_fieldKeys.size()) {
+            return;
+        }
+        const auto key = m_fieldKeys.at(index);
+        // A protected value only reaches its input through revealField()
+        if (!m_source->attributes()->isProtected(key)) {
+            input->setProperty(TextProperty, m_source->attributes()->value(key));
+        }
+    }
+
+    void QuickEntryEditor::revealField(int index, int token, QQuickItem* input)
+    {
+        if (!input) {
+            return;
+        }
+        if (m_concealedValues.contains(token)) {
+            input->setProperty(TextProperty, m_concealedValues.take(token));
+        } else if (m_source && index >= 0 && index < m_fieldKeys.size()) {
             input->setProperty(TextProperty, m_source->attributes()->value(m_fieldKeys.at(index)));
         }
+    }
+
+    void QuickEntryEditor::concealField(int token, QQuickItem* input)
+    {
+        if (!input) {
+            return;
+        }
+        m_concealedValues.insert(token, input->property(TextProperty).toString());
+        input->setProperty(TextProperty, QString());
     }
 
     int QuickEntryEditor::passwordQuality(QQuickItem* input) const
@@ -1113,6 +1212,72 @@ namespace ModernUI
             return -1;
         }
         return static_cast<int>(PasswordHealth(password).quality());
+    }
+
+    // The one-time password settings the form describes, by the rules of TotpSetupDialog::saveSettings().
+    // Null without an error for an empty secret (which removes the one-time password on save).
+    QSharedPointer<Totp::Settings> QuickEntryEditor::totpSettingsOf(const QVariantMap& totp, QString* error) const
+    {
+        auto key = inputText(totp.value(QStringLiteral("input")))
+                       .toUpper()
+                       .remove(QLatin1Char(' '))
+                       .remove(QLatin1Char('='))
+                       .trimmed()
+                       .toLatin1();
+        if (!Base32::sanitizeInput(key).startsWith(key)) {
+            *error = tr("The one-time password secret must be in Base32 format (for example JBSWY3DPEHPK3PXP).");
+            return {};
+        }
+        if (key.isEmpty()) {
+            return {};
+        }
+        const auto type = totp.value(QStringLiteral("type")).toString();
+        QString encShortName;
+        uint digits = Totp::DEFAULT_DIGITS;
+        uint step = Totp::DEFAULT_STEP;
+        auto algorithm = Totp::DEFAULT_ALGORITHM;
+        auto format = Totp::DEFAULT_FORMAT;
+        if (type == QStringLiteral("steam")) {
+            digits = Totp::STEAM_DIGITS;
+            encShortName = Totp::STEAM_SHORTNAME;
+        } else if (type == QStringLiteral("custom")) {
+            algorithm = static_cast<Totp::Algorithm>(totp.value(QStringLiteral("algorithm")).toInt());
+            step = qBound(1, totp.value(QStringLiteral("step")).toInt(), 86400);
+            digits = qBound(6, totp.value(QStringLiteral("digits")).toInt(), 10);
+        }
+        const auto existing = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
+        if (existing) {
+            format = existing->format;
+            if (format == Totp::StorageFormat::LEGACY && type == QStringLiteral("custom")) {
+                // Implicitly upgrade to the OTPURL format to allow for custom settings
+                format = Totp::DEFAULT_FORMAT;
+            }
+        }
+        return Totp::createSettings(key, digits, step, format, encShortName, algorithm);
+    }
+
+    // The code the secret and settings typed in the form produce right now, before anything is saved, so
+    // it can be compared with the one the website expects. {code, remaining, step, error}
+    QVariantMap QuickEntryEditor::totpPreview(const QVariantMap& totp) const
+    {
+        QVariantMap result;
+        QString error;
+        const auto settings = totpSettingsOf(totp, &error);
+        if (!settings) {
+            result.insert(QStringLiteral("error"), error.isEmpty() ? tr("Enter the secret key first.") : error);
+            return result;
+        }
+        bool valid = false;
+        const auto code = Totp::generateTotp(settings, &valid);
+        if (!valid) {
+            result.insert(QStringLiteral("error"), tr("This secret key does not produce a code."));
+            return result;
+        }
+        const auto step = qMax(1u, settings->step);
+        result.insert(QStringLiteral("code"), code);
+        result.insert(QStringLiteral("step"), step);
+        result.insert(QStringLiteral("remaining"), int(step - (Clock::currentSecondsSinceEpoch() % step)));
+        return result;
     }
 
     bool QuickEntryEditor::save(const QVariantMap& form)
@@ -1148,8 +1313,34 @@ namespace ModernUI
                 return false;
             }
             names << name;
-            fields.append(
-                {name, inputText(map.value(QStringLiteral("input"))), map.value(QStringLiteral("protected")).toBool()});
+            QString value;
+            if (map.value(QStringLiteral("concealed")).toBool()) {
+                // Hidden protected field: its input is empty by design. The value is the one set aside when it
+                // was hidden, or the entry's own when it was never revealed.
+                const int token = map.value(QStringLiteral("token"), -1).toInt();
+                const int source = map.value(QStringLiteral("source"), -1).toInt();
+                if (m_concealedValues.contains(token)) {
+                    value = m_concealedValues.value(token);
+                } else if (m_source && source >= 0 && source < m_fieldKeys.size()) {
+                    value = m_source->attributes()->value(m_fieldKeys.at(source));
+                }
+            } else {
+                auto input = qobject_cast<QQuickItem*>(map.value(QStringLiteral("input")).value<QObject*>());
+                if (!input) {
+                    // Never store an empty value because the form lost its input
+                    setError(tr("The value of field \"%1\" could not be read. Nothing was saved.").arg(name));
+                    return false;
+                }
+                value = input->property(TextProperty).toString();
+            }
+            fields.append({name, value, map.value(QStringLiteral("protected")).toBool()});
+        }
+
+        // The password is read from its input; without the input there is nothing safe to save
+        auto passwordInput = qobject_cast<QQuickItem*>(form.value(QStringLiteral("password")).value<QObject*>());
+        if (!passwordInput) {
+            setError(tr("The password field could not be read. Nothing was saved."));
+            return false;
         }
 
         const bool expires = form.value(QStringLiteral("expires")).toBool();
@@ -1164,40 +1355,11 @@ namespace ModernUI
         const bool totpChanged = totp.value(QStringLiteral("changed")).toBool();
         QSharedPointer<Totp::Settings> totpSettings;
         if (totpChanged) {
-            auto key = inputText(totp.value(QStringLiteral("input")))
-                           .toUpper()
-                           .remove(QLatin1Char(' '))
-                           .remove(QLatin1Char('='))
-                           .trimmed()
-                           .toLatin1();
-            if (!Base32::sanitizeInput(key).startsWith(key)) {
-                setError(tr("The one-time password secret must be in Base32 format (for example JBSWY3DPEHPK3PXP)."));
+            QString totpError;
+            totpSettings = totpSettingsOf(totp, &totpError);
+            if (!totpError.isEmpty()) {
+                setError(totpError);
                 return false;
-            }
-            if (!key.isEmpty()) {
-                const auto type = totp.value(QStringLiteral("type")).toString();
-                QString encShortName;
-                uint digits = Totp::DEFAULT_DIGITS;
-                uint step = Totp::DEFAULT_STEP;
-                auto algorithm = Totp::DEFAULT_ALGORITHM;
-                auto format = Totp::DEFAULT_FORMAT;
-                if (type == QStringLiteral("steam")) {
-                    digits = Totp::STEAM_DIGITS;
-                    encShortName = Totp::STEAM_SHORTNAME;
-                } else if (type == QStringLiteral("custom")) {
-                    algorithm = static_cast<Totp::Algorithm>(totp.value(QStringLiteral("algorithm")).toInt());
-                    step = qBound(1, totp.value(QStringLiteral("step")).toInt(), 86400);
-                    digits = qBound(6, totp.value(QStringLiteral("digits")).toInt(), 10);
-                }
-                const auto existing = m_entry ? m_entry->totpSettings() : QSharedPointer<Totp::Settings>();
-                if (existing) {
-                    format = existing->format;
-                    if (format == Totp::StorageFormat::LEGACY && type == QStringLiteral("custom")) {
-                        // Implicitly upgrade to the OTPURL format to allow for custom settings
-                        format = Totp::DEFAULT_FORMAT;
-                    }
-                }
-                totpSettings = Totp::createSettings(key, digits, step, format, encShortName, algorithm);
             }
         }
 
@@ -1205,7 +1367,7 @@ namespace ModernUI
             entry->setTitle(singleLine(form.value(QStringLiteral("title")).toString()));
             entry->setUsername(singleLine(form.value(QStringLiteral("username")).toString()));
             entry->setUrl(singleLine(form.value(QStringLiteral("url")).toString()));
-            entry->setPassword(inputText(form.value(QStringLiteral("password"))));
+            entry->setPassword(passwordInput->property(TextProperty).toString());
             entry->setNotes(form.value(QStringLiteral("notes")).toString());
             QStringList tags;
             for (const auto& tag : form.value(QStringLiteral("tags")).toStringList()) {
@@ -1352,12 +1514,17 @@ namespace ModernUI
 
     void QuickEntryEditor::cancel()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (m_modified) {
             auto result = MessageBox::question(m_dbWidget,
                                                tr("Discard changes?"),
                                                tr("You have unsaved changes to this entry."),
                                                MessageBox::Discard | MessageBox::Cancel,
                                                MessageBox::Cancel);
+            if (call.abandoned()) {
+                return;
+            }
             if (result == MessageBox::Cancel) {
                 return;
             }

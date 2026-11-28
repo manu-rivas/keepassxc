@@ -17,6 +17,10 @@
 
 #include "QuickBridge.h"
 
+#include "QuickDisplayText.h"
+#include "QuickSession.h"
+
+#include "core/EntryPlaceholders.h"
 #include "core/Tools.h"
 #include "QuickPasswordGenerator.h"
 
@@ -42,7 +46,6 @@
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Totp.h"
-#include "gui-modernui/views/AppearanceDialog.h"
 #include "gui/Clipboard.h"
 #include "gui/DatabaseWidget.h"
 #include "gui/MainWindow.h"
@@ -68,8 +71,8 @@ namespace ModernUI
         , m_entryView(entryView)
         , m_entryModel(new QuickEntryModel(entryView, imageKey, this))
         , m_generator(new QuickPasswordGenerator(this))
-        , m_contextMenu(new QuickContextMenu(this))
         , m_imageKey(imageKey)
+        , m_contextMenu(new QuickContextMenu(this))
     {
         connect(
             entryView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] { emitCurrentChanged(); });
@@ -90,13 +93,27 @@ namespace ModernUI
                 emitCurrentChanged();
             });
         }
-        // Editing ends without saving when the database locks or is replaced (no secrets left in inputs)
+        // A lock request closes pages and menus right away. The editors stay until the database really
+        // locks, since the user may still cancel the lock from a Classic prompt. The Classic
+        // DatabaseWidget::lock() does not know the Qt Quick editors and would drop their unsaved changes
+        // without a question, so the question is asked here, while the database is still open.
         connect(dbWidget, &DatabaseWidget::databaseLockRequested, this, [this] {
-            closeEditor(nullptr);
-            closeGroupEditor(nullptr);
             closePage();
             m_contextMenu->close();
             emit contextMenuDismissed();
+            keepUnsavedEdits(tr("The database is about to be locked."));
+        });
+        // Same before a reload from disk, which replaces the database under the editor
+        connect(dbWidget, &DatabaseWidget::reloadBegin, this, [this] {
+            if (!m_dbWidget || m_dbWidget->isLocked()) {
+                return;
+            }
+            keepUnsavedEdits(tr("The database file changed and is about to be reloaded."));
+        });
+        // Editing ends without saving when the database locks or is replaced (no secrets left in inputs)
+        connect(dbWidget, &DatabaseWidget::databaseLocked, this, [this] {
+            closeEditor(nullptr);
+            closeGroupEditor(nullptr);
         });
         // Picking another entry or group while editing asks before discarding changes
         connect(entryView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
@@ -163,10 +180,26 @@ namespace ModernUI
         return m_dbWidget && m_dbWidget->isSearchActive() && m_dbWidget->getCurrentSearch() == QLatin1String("*");
     }
 
-    QString QuickBridge::groupIcon(const QModelIndex& index) const
+    // The group of an index handed in by QML. GroupModel::groupFromIndex() trusts the index blindly (it is
+    // a cast of its internal pointer), so only indexes of the group model that still name a row get there.
+    Group* QuickBridge::groupAt(const QModelIndex& index) const
     {
         auto model = qobject_cast<GroupModel*>(groupModel());
-        auto group = model ? model->groupFromIndex(index) : nullptr;
+        if (!model || !index.isValid() || index.model() != model
+            || !model->checkIndex(index, QAbstractItemModel::CheckIndexOption::IndexIsValid)) {
+            return nullptr;
+        }
+        return model->groupFromIndex(index);
+    }
+
+    QString QuickBridge::groupColor(const QModelIndex& index) const
+    {
+        return QuickGroupEditor::groupColor(groupAt(index));
+    }
+
+    QString QuickBridge::groupIcon(const QModelIndex& index) const
+    {
+        auto group = groupAt(index);
         if (!group) {
             return {};
         }
@@ -211,7 +244,7 @@ namespace ModernUI
     void QuickBridge::showGroupContextMenu(const QModelIndex& index, const QPointF& scenePos)
     {
         auto selection = groupSelectionModel();
-        if (!m_dbWidget || !selection || !index.isValid()) {
+        if (!m_dbWidget || !selection || !groupAt(index)) {
             return;
         }
         selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
@@ -226,15 +259,13 @@ namespace ModernUI
 
     bool QuickBridge::isGroupExpanded(const QModelIndex& index) const
     {
-        auto model = qobject_cast<GroupModel*>(groupModel());
-        auto group = model ? model->groupFromIndex(index) : nullptr;
+        auto group = groupAt(index);
         return group && group->isExpanded();
     }
 
     void QuickBridge::setGroupExpanded(const QModelIndex& index, bool expanded)
     {
-        auto model = qobject_cast<GroupModel*>(groupModel());
-        auto group = model ? model->groupFromIndex(index) : nullptr;
+        auto group = groupAt(index);
         if (group && group->isExpanded() != expanded) {
             group->setExpanded(expanded);
         }
@@ -244,7 +275,7 @@ namespace ModernUI
     {
         auto groups = groupModel();
         auto entries = m_entryView ? m_entryView->model() : nullptr;
-        if (!groups || !entries || row < 0 || row >= entries->rowCount() || !group.isValid()) {
+        if (!groups || !entries || row < 0 || row >= entries->rowCount() || !groupAt(group)) {
             return false;
         }
         // Same data and code path as dragging a row of the Classic entry view onto the group tree
@@ -263,7 +294,7 @@ namespace ModernUI
             return -1;
         }
         for (int i = 0; i < count; ++i) {
-            const int row = (qMax(0, from) + i) % count;
+            const int row = (qBound(0, from, count - 1) + i) % count;
             const auto title = m_entryModel->index(row, 0).data(QuickEntryModel::TitleRole).toString();
             if (title.startsWith(prefix, Qt::CaseInsensitive)) {
                 return row;
@@ -299,10 +330,20 @@ namespace ModernUI
         return currentEntry() != nullptr;
     }
 
+    namespace
+    {
+        // Text of an entry field as the details pane shows it: placeholders resolved, the ones that yield
+        // a secret masked (see QuickDisplayText.h).
+        QString shownText(const Entry* entry, const QString& raw)
+        {
+            return DisplayText::resolve(entry, raw);
+        }
+    } // namespace
+
     QString QuickBridge::entryTitle() const
     {
         auto entry = currentEntry();
-        return entry ? entry->resolveMultiplePlaceholders(entry->title()) : QString();
+        return entry ? shownText(entry, entry->title()) : QString();
     }
 
     QString QuickBridge::entryAvatar() const
@@ -320,13 +361,21 @@ namespace ModernUI
     QString QuickBridge::entryUsername() const
     {
         auto entry = currentEntry();
-        return entry ? entry->resolveMultiplePlaceholders(entry->username()) : QString();
+        if (!entry) {
+            return {};
+        }
+        // "Hide usernames": the pane follows it, as the list and the Classic preview do
+        if (config()->get(Config::GUI_HideUsernames).toBool()) {
+            return entry->username().isEmpty() ? QString() : QString(QChar(0x25cf)).repeated(6);
+        }
+        return shownText(entry, entry->username());
     }
 
     QString QuickBridge::entryUrl() const
     {
         auto entry = currentEntry();
-        return entry ? entry->resolveMultiplePlaceholders(entry->url()) : QString();
+        // Think https://user:{PASSWORD}@host
+        return entry ? shownText(entry, entry->url()) : QString();
     }
 
     QString QuickBridge::entryNotes() const
@@ -336,7 +385,7 @@ namespace ModernUI
         if (!entry || config()->get(Config::Security_HideNotes).toBool()) {
             return {};
         }
-        return entry->resolveMultiplePlaceholders(entry->notes());
+        return shownText(entry, entry->notes());
     }
 
     QStringList QuickBridge::entryTags() const
@@ -666,6 +715,10 @@ namespace ModernUI
                                                    "TagView", "Remove tag \"%1\" from all entries in this database?")
                                                    .arg(name),
                                                MessageBox::Remove | MessageBox::Cancel);
+            // The question waits in a nested event loop: the database may have locked or been replaced
+            if (!m_dbWidget || m_dbWidget->isLocked() || m_dbWidget->database() != db) {
+                return;
+            }
             if (answer == MessageBox::Remove) {
                 db->removeTag(name);
                 auto colors = readTagColors(db);
@@ -703,6 +756,7 @@ namespace ModernUI
             m_reports->refresh();
         } else {
             m_reports = new QuickReports(m_dbWidget, this, this);
+            Session::adopt(m_reports);
         }
         m_page = QStringLiteral("reports");
         emit pageChanged();
@@ -720,10 +774,11 @@ namespace ModernUI
         m_appearance.clear();
         m_page.clear();
         emit pageChanged();
-        // The page is unloaded first; the sessions go once QML no longer references them
+        // The page is unloaded first; the sessions go once QML no longer references them and none of
+        // their own dialogs is still open (see QuickSession.h)
         for (auto session : sessions) {
             if (session) {
-                session->deleteLater();
+                Session::retire(session);
             }
         }
     }
@@ -765,6 +820,7 @@ namespace ModernUI
         }
         closePage();
         m_databaseSettings = new QuickDatabaseSettings(m_dbWidget, m_imageKey, this);
+        Session::adopt(m_databaseSettings);
         connect(m_databaseSettings, &QuickDatabaseSettings::finished, this, &QuickBridge::closePage);
         m_page = QStringLiteral("databaseSettings");
         emit pageChanged();
@@ -777,6 +833,7 @@ namespace ModernUI
         }
         closePage();
         m_appearance = new QuickThemeEditor(m_dbWidget, this);
+        Session::adopt(m_appearance);
         connect(m_appearance, &QuickThemeEditor::closeRequested, this, &QuickBridge::closePage);
         m_page = QStringLiteral("appearance");
         emit pageChanged();
@@ -789,6 +846,7 @@ namespace ModernUI
         }
         closePage();
         m_settings = new QuickSettings(this);
+        Session::adopt(m_settings);
         connect(m_settings, &QuickSettings::finished, this, &QuickBridge::closePage);
         m_page = QStringLiteral("settings");
         emit pageChanged();
@@ -818,6 +876,7 @@ namespace ModernUI
         closeEditor(nullptr);
         closeGroupEditor(nullptr);
         m_editor = editor;
+        Session::adopt(editor);
         connect(editor, &QuickEntryEditor::finished, this, &QuickBridge::closeEditor);
         connect(editor, &QuickEntryEditor::moreOptionsRequested, this, &QuickBridge::moreOptionsRequested);
         emit editorChanged();
@@ -828,10 +887,13 @@ namespace ModernUI
         if (auto editor = m_editor.data()) {
             m_editor.clear();
             emit editorChanged(); // QML unloads the editor and its inputs
-            editor->deleteLater();
+            Session::retire(editor);
         }
         if (select && m_entryView) {
             m_entryView->setCurrentEntry(select);
+            // Saved: the row may show things the Classic model does not report as changed (colors, expiry)
+            m_entryModel->refreshEntry(select);
+            emitCurrentChanged();
         }
     }
 
@@ -851,14 +913,67 @@ namespace ModernUI
                                                tr("You have unsaved changes to the entry you were editing."),
                                                MessageBox::Discard | MessageBox::Cancel,
                                                MessageBox::Cancel);
-            if (result == MessageBox::Cancel) {
-                if (!m_editor->creating() && m_editor->entry()) {
+            // The question waits in a nested event loop: the editor may be gone by now (lock, reload)
+            if (!m_editor || !m_dbWidget) {
+                return;
+            }
+            if (result != MessageBox::Discard) {
+                if (!m_editor->creating() && m_editor->entry() && m_entryView) {
                     m_entryView->setCurrentEntry(m_editor->entry());
                 }
                 return;
             }
         }
         closeEditor(nullptr);
+    }
+
+    // The database is about to go away under an editor with unsaved changes (lock, reload from disk). The
+    // Classic widget asks "Discard changes and lock anyway?" for its own editors only, and nothing can
+    // cancel its lock from here. So the choice offered is to save the changes first or to lose them.
+    void QuickBridge::keepUnsavedEdits(const QString& reason)
+    {
+        if (m_askingToKeepEdits || !m_dbWidget) {
+            return;
+        }
+        const bool entryEdits = m_editor && m_editor->modified();
+        const bool groupEdits = m_groupEditor && m_groupEditor->modified();
+        if (!entryEdits && !groupEdits) {
+            return;
+        }
+        m_askingToKeepEdits = true;
+        const auto what = entryEdits ? tr("You have unsaved changes to the entry you are editing.")
+                                     : tr("You have unsaved changes to the group you are editing.");
+        const auto result = MessageBox::question(m_dbWidget,
+                                                 tr("Save changes?"),
+                                                 QStringLiteral("%1\n%2\n\n%3")
+                                                     .arg(reason, what, tr("Save them first? Otherwise they are lost.")),
+                                                 MessageBox::Save | MessageBox::Discard,
+                                                 MessageBox::Save);
+        m_askingToKeepEdits = false;
+        // The question waited in a nested event loop
+        if (!m_dbWidget || m_dbWidget->isLocked() || result != MessageBox::Save) {
+            return;
+        }
+        QString error;
+        if (entryEdits && m_editor) {
+            QPointer<QuickEntryEditor> editor = m_editor;
+            emit editor->commitRequested(); // the page calls save() with its form; success closes the editor
+            if (editor && editor == m_editor) {
+                error = editor->error();
+            }
+        } else if (groupEdits && m_groupEditor) {
+            QPointer<QuickGroupEditor> editor = m_groupEditor;
+            emit editor->commitRequested();
+            if (editor && editor == m_groupEditor) {
+                error = editor->error();
+            }
+        }
+        if (!error.isEmpty() && m_dbWidget) {
+            MessageBox::warning(m_dbWidget,
+                                tr("Changes not saved"),
+                                tr("The changes could not be saved and will be lost:\n%1").arg(error),
+                                MessageBox::Ok);
+        }
     }
 
     QuickGroupEditor* QuickBridge::groupEditor() const
@@ -888,6 +1003,7 @@ namespace ModernUI
         closeEditor(nullptr);
         closeGroupEditor(nullptr);
         m_groupEditor = editor;
+        Session::adopt(editor);
         connect(editor, &QuickGroupEditor::finished, this, &QuickBridge::closeGroupEditor);
         connect(editor, &QuickGroupEditor::moreOptionsRequested, this, &QuickBridge::groupMoreOptionsRequested);
         emit groupEditorChanged();
@@ -898,7 +1014,8 @@ namespace ModernUI
         if (auto editor = m_groupEditor.data()) {
             m_groupEditor.clear();
             emit groupEditorChanged();
-            editor->deleteLater();
+            emit databaseChanged(); // the sidebar reads group colors again
+            Session::retire(editor);
         }
         if (select && m_groupView) {
             m_groupView->setCurrentGroup(select);
@@ -926,8 +1043,12 @@ namespace ModernUI
                                                tr("You have unsaved changes to the group you were editing."),
                                                MessageBox::Discard | MessageBox::Cancel,
                                                MessageBox::Cancel);
-            if (result == MessageBox::Cancel) {
-                if (m_groupEditor->group()) {
+            // As above: the group editor may be gone by now
+            if (!m_groupEditor || !m_dbWidget) {
+                return;
+            }
+            if (result != MessageBox::Discard) {
+                if (m_groupEditor->group() && m_groupView) {
                     m_groupView->setCurrentGroup(m_groupEditor->group());
                 }
                 return;

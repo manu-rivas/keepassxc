@@ -36,6 +36,7 @@ AbstractButton {
             color: item.iconColor.length > 0 ? item.iconColor : item.selected ? item.pal.accent : item.pal.textSecondary
         }
         Text {
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: item.text
             font: item.selected ? theme.bodyStrongFont : theme.bodyFont

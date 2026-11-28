@@ -155,6 +155,8 @@ namespace ModernUI
         }
         m_shown.clear();
         m_menu.clear();
+        // m_actions stays: the Qt Quick menu may report "closed" before the item that was picked, so the
+        // ids must outlive it. They are replaced when the next menu opens.
     }
 
     bool QuickContextMenu::isOpen() const

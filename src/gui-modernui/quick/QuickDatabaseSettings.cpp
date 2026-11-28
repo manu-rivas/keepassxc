@@ -16,6 +16,7 @@
  */
 
 #include "QuickDatabaseSettings.h"
+#include "QuickSession.h"
 
 #include <QColorDialog>
 #include <QSet>
@@ -116,13 +117,32 @@ namespace ModernUI
     // DatabaseSettingsDialog::save(): general, credentials, encryption
     bool QuickDatabaseSettings::save(const QVariantMap& form)
     {
-        if (!saveGeneral(form)) {
+        // Saving waits in nested event loops (confirmations, the key derivation benchmark), during which
+        // the page stays usable: a second Save is refused, and a page closed meanwhile (Cancel, Escape,
+        // lock) is not saved any further.
+        if (m_saving || Session::isRetired(this)) {
+            return false;
+        }
+        m_saving = true;
+        SessionCall call(this);
+        const bool general = saveGeneral(form);
+        if (call.abandoned()) {
+            return false;
+        }
+        m_saving = false;
+        if (!general) {
             return false;
         }
         emit valuesChanged();
         if (form.contains(QStringLiteral("security"))) {
             QString tab;
-            if (!m_security->save(form.value(QStringLiteral("security")).toMap(), &tab)) {
+            m_saving = true;
+            const bool security = m_security->save(form.value(QStringLiteral("security")).toMap(), &tab);
+            if (call.abandoned()) {
+                return false;
+            }
+            m_saving = false;
+            if (!security) {
                 emit securityTab(tab);
                 return false;
             }
@@ -134,6 +154,8 @@ namespace ModernUI
     // Same order and checks as DatabaseSettingsWidgetGeneral::saveSettings()
     bool QuickDatabaseSettings::saveGeneral(const QVariantMap& form)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
         if (!db || m_dbWidget->isLocked()) {
             return false;
@@ -150,6 +172,9 @@ namespace ModernUI
                                                       "contents?\nThis action is not reversible."),
                                                    MessageBox::Delete | MessageBox::No,
                                                    MessageBox::No);
+                if (call.abandoned()) {
+                    return {};
+                }
                 if (result == MessageBox::Delete) {
                     bin->deleteLater();
                 } else {
@@ -205,13 +230,20 @@ namespace ModernUI
 
     QString QuickDatabaseSettings::pickColor(const QString& current)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         const auto color = QColorDialog::getColor(QColor(current), m_dbWidget);
+        if (call.abandoned()) {
+            return {};
+        }
         return color.isValid() ? color.name() : current;
     }
 
     // Same rules as DatabaseSettingsWidgetMaintenance::removeCustomIcon()
     void QuickDatabaseSettings::removeCustomIcons(const QStringList& uuids)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
         if (!db || uuids.isEmpty()) {
             return;
@@ -245,6 +277,9 @@ namespace ModernUI
                            "Are you sure you want to delete icons that are currently in use?"),
                         MessageBox::Delete | MessageBox::Skip,
                         MessageBox::Skip);
+                    if (call.abandoned()) {
+                        return;
+                    }
                 }
                 if (decision == MessageBox::Skip) {
                     continue;
@@ -269,6 +304,8 @@ namespace ModernUI
     // Same rules and messages as DatabaseSettingsWidgetMaintenance::purgeUnusedCustomIcons()
     void QuickDatabaseSettings::purgeUnusedCustomIcons()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
         if (!db) {
             return;
@@ -318,6 +355,9 @@ namespace ModernUI
                                 tr("Purged Unused Icons"),
                                 tr("Purged %n icon(s) from the database.", "", purged),
                                 MessageBox::Ok);
+        if (call.abandoned()) {
+            return;
+        }
     }
 
     void QuickDatabaseSettings::openRemoteSync()

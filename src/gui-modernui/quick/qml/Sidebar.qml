@@ -9,11 +9,18 @@ import QtQml.Models
 
 Rectangle {
     id: sidebar
+    // Bumped whenever the database reports a change: group colors are read again
+    property int colorsRevision: 0
+    Connections {
+        target: kpxc
+        function onDatabaseChanged() { sidebar.colorsRevision++ }
+    }
     objectName: "modernQuickSidebar"
     readonly property var pal: theme.sidebar
     color: pal.background
 
     component SectionHeader: Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         Layout.leftMargin: 10
         font: theme.sectionFont
@@ -32,6 +39,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: kpxc.databaseName
                 font: theme.titleFont
@@ -89,6 +97,7 @@ Rectangle {
             selectionModel: kpxc.groupSelectionModel
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollFade { flickable: groups; color: sidebar.pal.background }
 
             delegate: Item {
                 id: groupRow
@@ -156,6 +165,7 @@ Rectangle {
                         height: 14
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            textFormat: Text.PlainText
                             anchors.centerIn: parent
                             visible: groupRow.hasChildren
                             text: "›"
@@ -177,12 +187,19 @@ Rectangle {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         width: groups.width - x - 40
                         text: groupRow.display
                         elide: Text.ElideRight
                         font: groupRow.active ? theme.bodyStrongFont : theme.bodyFont
-                        color: sidebar.pal.textPrimary
+                        // The group's own color, when it has one (set in the group editor)
+                        readonly property string own: {
+                            groupRow.decoration // dependency: re-evaluated when the group changes
+                            sidebar.colorsRevision
+                            return kpxc.groupColor(groupRow.modelIndex)
+                        }
+                        color: own.length > 0 ? own : sidebar.pal.textPrimary
                     }
                 }
             }
@@ -227,6 +244,7 @@ Rectangle {
             clip: true
             model: kpxc.tagModel
             boundsBehavior: Flickable.StopAtBounds
+            ScrollFade { flickable: tags; color: sidebar.pal.background }
             delegate: NavItem {
                 id: tagRow
                 required property int index
@@ -237,7 +255,7 @@ Rectangle {
                 height: visible ? implicitHeight : 0
                 iconName: "tag"
                 text: model.display
-                iconColor: kpxc.tagColors[model.display] || ""
+                iconColor: (Object.prototype.hasOwnProperty.call(kpxc.tagColors, model.display) ? kpxc.tagColors[model.display] : "")
                 onClicked: kpxc.activateTag(index)
                 // Right click: color and removal (tags), removal (saved searches)
                 TapHandler {
@@ -327,6 +345,7 @@ Rectangle {
         contentItem: Column {
             spacing: 10
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: tagMenu.tag
                 font: theme.bodyStrongFont
@@ -337,7 +356,7 @@ Rectangle {
                 visible: tagMenu.kind === "tag"
                 width: parent.width
                 spacing: 8
-                Text { text: qsTr("Color"); font: theme.captionFont; color: theme.main.textSecondary }
+                Text { textFormat: Text.PlainText; text: qsTr("Color"); font: theme.captionFont; color: theme.main.textSecondary }
                 Grid {
                     columns: 5
                     spacing: 8
@@ -348,7 +367,7 @@ Rectangle {
                             required property string modelData
                             required property int index
                             objectName: "modernQuickTagColor_" + index
-                            readonly property bool current: (kpxc.tagColors[tagMenu.tag] || "") === modelData
+                            readonly property bool current: (Object.prototype.hasOwnProperty.call(kpxc.tagColors, tagMenu.tag) ? kpxc.tagColors[tagMenu.tag] : "") === modelData
                             width: 32
                             height: 32
                             hoverEnabled: true
@@ -383,14 +402,14 @@ Rectangle {
                         text: qsTr("Other…")
                         iconName: "palette"
                         onClicked: {
-                            const color = kpxc.pickTagColor(tagMenu.tag, kpxc.tagColors[tagMenu.tag] || "")
+                            const color = kpxc.pickTagColor(tagMenu.tag, (Object.prototype.hasOwnProperty.call(kpxc.tagColors, tagMenu.tag) ? kpxc.tagColors[tagMenu.tag] : ""))
                             if (color.length > 0)
                                 tagMenu.pick(color)
                         }
                     }
                     TextButton {
                         objectName: "modernQuickTagColorNone"
-                        visible: (kpxc.tagColors[tagMenu.tag] || "").length > 0
+                        visible: (Object.prototype.hasOwnProperty.call(kpxc.tagColors, tagMenu.tag) ? kpxc.tagColors[tagMenu.tag] : "").length > 0
                         text: qsTr("No color")
                         onClicked: tagMenu.pick("")
                     }

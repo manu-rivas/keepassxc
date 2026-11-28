@@ -16,6 +16,7 @@
         <file>ModernIcon.qml</file>
         <file>NavItem.qml</file>
         <file>PlainInput.qml</file>
+        <file>PlainToolTip.qml</file>
         <file>Segmented.qml</file>
         <file>Sidebar.qml</file>
         <file>TagEditor.qml</file>
@@ -23,6 +24,7 @@
         <file>TextButton.qml</file>
         <file>AppearancePage.qml</file>
         <file>ThemePreview.qml</file>
+        <file>ScrollFade.qml</file>
         <file>Toggle.qml</file>
         <file>NumberBox.qml</file>
         <file>Dropdown.qml</file>

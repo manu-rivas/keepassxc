@@ -16,6 +16,7 @@
  */
 
 #include "QuickSettings.h"
+#include "QuickSession.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -530,11 +531,8 @@ namespace ModernUI
         const QString securityPage = QStringLiteral("security");
 
         // Interface mode, as InterfaceModeComboBox
-        QVariantList modes{option(toString(InterfaceMode::Classic), tr("Classic")),
-                           option(toString(InterfaceMode::Modern), tr("Modern"))};
-        if (isQuickAvailable()) {
-            modes.append(option(toString(InterfaceMode::ModernQuick), tr("Modern (Qt Quick)")));
-        }
+        const QVariantList modes{option(toString(InterfaceMode::Classic), tr("Classic")),
+                                 option(toString(InterfaceMode::Modern), tr("Modern"))};
         const bool modeManaged = config()->isManaged(Config::GUI_InterfaceMode);
         const QVariantMap interfaceMode{{QStringLiteral("id"), QStringLiteral("interfaceMode")},
                                         {QStringLiteral("label"), tr("Interface")},
@@ -1040,7 +1038,7 @@ namespace ModernUI
         bool restartForMode = false;
         if (effective.contains(QStringLiteral("interfaceMode")) && !config()->isManaged(Config::GUI_InterfaceMode)) {
             const auto mode = fromString(effective.value(QStringLiteral("interfaceMode")).toString());
-            if (mode && (*mode != InterfaceMode::ModernQuick || isQuickAvailable()) && *mode != configuredMode()) {
+            if (mode && *mode != configuredMode()) {
                 setConfiguredMode(*mode);
                 restartForMode = true;
             }
@@ -1145,11 +1143,16 @@ namespace ModernUI
 
     QString QuickSettings::browse(const QString& kind, const QString& current)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto parent = getMainWindow();
         if (kind == QLatin1String("backup")) {
             // ApplicationSettingsWidget::selectBackupDirectory()
             const auto directory =
                 fileDialog()->getExistingDirectory(parent, general("Select backup storage directory"), QDir::homePath());
+            if (call.abandoned()) {
+                return {};
+            }
             return directory.isEmpty()
                        ? QString()
                        : QDir(directory).filePath(config()->getDefault(Config::BackupFilePathPattern).toString());
@@ -1163,6 +1166,9 @@ namespace ModernUI
             }
             const auto location = QFileDialog::getOpenFileName(
                 parent, browser("Select custom proxy location"), initial, QStringLiteral("%1 (*)").arg(browser("Executable Files")));
+            if (call.abandoned()) {
+                return {};
+            }
             return location.isEmpty() ? QString() : browserSettings()->replaceHomePath(location);
         }
         if (kind == QLatin1String("browserFolder")) {
@@ -1170,6 +1176,9 @@ namespace ModernUI
                 QFileDialog::getExistingDirectory(parent,
                                                   browser("Select native messaging host folder location"),
                                                   QFileInfo(QCoreApplication::applicationDirPath()).filePath());
+            if (call.abandoned()) {
+                return {};
+            }
             return location.isEmpty() ? QString() : browserSettings()->replaceHomePath(location);
         }
 #else
@@ -1180,12 +1189,17 @@ namespace ModernUI
 
     bool QuickSettings::resetSettings()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         // ApplicationSettingsWidget::resetSettings(): the pages added by plugins are not reset
         auto answer = MessageBox::question(getMainWindow(),
                                            settingsWidget("Confirm Reset"),
                                            settingsWidget("Are you sure you want to reset all settings to default?"),
                                            MessageBox::Reset | MessageBox::Cancel,
                                            MessageBox::Cancel);
+        if (call.abandoned()) {
+            return {};
+        }
         if (answer != MessageBox::Reset) {
             return false;
         }
@@ -1209,8 +1223,13 @@ namespace ModernUI
 
     bool QuickSettings::importSettings()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         const auto file =
             fileDialog()->getOpenFileName(getMainWindow(), settingsWidget("Import KeePassXC Settings"), {}, "*.ini");
+        if (call.abandoned()) {
+            return {};
+        }
         if (file.isEmpty()) {
             return false;
         }
@@ -1229,8 +1248,13 @@ namespace ModernUI
 
     void QuickSettings::exportSettings()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         const auto file =
             fileDialog()->getSaveFileName(getMainWindow(), settingsWidget("Export KeePassXC Settings"), {}, "*.ini");
+        if (call.abandoned()) {
+            return;
+        }
         if (!file.isEmpty()) {
             config()->exportSettings(file);
         }
@@ -1313,6 +1337,8 @@ namespace ModernUI
 
     bool QuickSettings::confirmShortcutConflict(const QString& name, const QString& portable)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         // ShortcutSettingsWidget::onDoubleClicked()
         auto answer = MessageBox::question(
             getMainWindow(),
@@ -1321,6 +1347,9 @@ namespace ModernUI
                 .arg(QKeySequence::fromString(portable, QKeySequence::PortableText).toString(), name),
             MessageBox::Overwrite | MessageBox::Discard,
             MessageBox::Discard);
+        if (call.abandoned()) {
+            return {};
+        }
         return answer == MessageBox::Overwrite;
     }
 
@@ -1331,7 +1360,7 @@ namespace ModernUI
         if (!action || change.isEmpty()) {
             return {};
         }
-        auto changed = [&changes, this](QAction* other, QKeySequence* sequence) {
+        auto changed = [&changes](QAction* other, QKeySequence* sequence) {
             const auto actions = ActionCollection::instance()->actions();
             const auto key = QString::number(actions.indexOf(other));
             if (!changes.contains(key)) {

@@ -16,6 +16,7 @@
  */
 
 #include "QuickIconLibrary.h"
+#include "QuickSession.h"
 
 #include <QFileInfo>
 #include <QImage>
@@ -68,6 +69,8 @@ namespace ModernUI
 
     QString QuickIconLibrary::addFromFile()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
         if (!db) {
             return {};
@@ -76,6 +79,9 @@ namespace ModernUI
             QStringLiteral("%1 (%2);;%3 (*)").arg(tr("Images"), Icons::imageFormatsFilter(), tr("All files"));
         const auto fileNames =
             fileDialog()->getOpenFileNames(m_dbWidget, tr("Select Image(s)"), FileDialog::getLastDir("icons"), filter);
+        if (call.abandoned()) {
+            return {};
+        }
         if (fileNames.isEmpty()) {
             return {};
         }
@@ -105,6 +111,9 @@ namespace ModernUI
                                 tr("Some images could not be loaded"),
                                 tr("The following image(s) could not be loaded:", "", failed.size())
                                     + QStringLiteral("\n") + failed.mid(0, 8).join(QStringLiteral("\n")));
+            if (call.abandoned()) {
+                return {};
+            }
         }
         emit customIconsChanged();
         return selected;

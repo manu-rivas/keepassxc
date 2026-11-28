@@ -16,8 +16,11 @@
  */
 
 #include "QuickGroupEditor.h"
+#include "QuickSession.h"
 
+#include <QColorDialog>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QScopedPointer>
 
 #include "config-keepassx.h"
@@ -174,6 +177,52 @@ namespace ModernUI
         return m_group && !m_group->iconUuid().isNull() ? Tools::uuidToHex(m_group->iconUuid()) : QString();
     }
 
+    const QString QuickGroupEditor::ColorKey = QStringLiteral("KPXC_MODERNUI_GROUP_COLOR");
+
+    QString QuickGroupEditor::groupColor(const Group* group)
+    {
+        if (!group || !group->customData()->contains(ColorKey)) {
+            return {};
+        }
+        // Database content: only a plain "#rrggbb" gets to the scene
+        static const QRegularExpression hexColor(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+        const auto value = group->customData()->value(ColorKey);
+        return hexColor.match(value).hasMatch() ? value.toLower() : QString();
+    }
+
+    void QuickGroupEditor::setGroupColor(Group* group, const QString& color)
+    {
+        if (!group || groupColor(group) == color.toLower()) {
+            return;
+        }
+        const QColor parsed(color);
+        if (color.isEmpty() || !parsed.isValid()) {
+            group->customData()->remove(ColorKey);
+        } else {
+            group->customData()->set(ColorKey, parsed.name());
+        }
+    }
+
+    QString QuickGroupEditor::color() const
+    {
+        return m_create ? QString() : groupColor(m_group);
+    }
+
+    QString QuickGroupEditor::pickColor(const QString& current)
+    {
+        // Closed while the dialog below was open (lock, reload, another page): stop there
+        SessionCall call(this);
+        const auto color = QColorDialog::getColor(QColor(current), m_dbWidget);
+        if (call.abandoned()) {
+            return {};
+        }
+        if (!color.isValid()) {
+            return current;
+        }
+        setModified(true);
+        return color.name();
+    }
+
     QuickIconLibrary* QuickGroupEditor::icons() const
     {
         return m_icons;
@@ -267,6 +316,7 @@ namespace ModernUI
             } else {
                 target->setIcon(iconNumber >= 0 ? iconNumber : Group::DefaultIconNumber);
             }
+            setGroupColor(target, form.value(QStringLiteral("color")).toString());
             // Browser options: written only when changed, as the standard editor does
             const auto browser = form.value(QStringLiteral("browser")).toMap();
             for (const auto& option : browserOptionList()) {
@@ -340,9 +390,14 @@ namespace ModernUI
         QVariantList list;
         if (m_group && !m_create) {
             for (const auto& key : m_group->customData()->keys()) {
-                if (!m_removedCustomData.contains(key)) {
+                // The sidebar color is edited above, not listed as a plugin value
+                if (!m_removedCustomData.contains(key) && key != ColorKey) {
+                    // The KeeShare reference of a shared group is a blob that carries the share password
+                    // (KeeShare.cpp, "KeeShare/Reference"): the list names it, its value stays out of the scene
+                    const bool secret = key == QLatin1String("KeeShare/Reference");
                     list << QVariantMap{{QStringLiteral("key"), key},
-                                        {QStringLiteral("value"), m_group->customData()->value(key)}};
+                                        {QStringLiteral("value"),
+                                         secret ? QString(QChar(0x25cf)).repeated(6) : m_group->customData()->value(key)}};
                 }
             }
         }
@@ -360,6 +415,8 @@ namespace ModernUI
 
     void QuickGroupEditor::removeCustomData(const QString& key)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (!m_group || m_create || !m_group->customData()->contains(key) || m_removedCustomData.contains(key)) {
             return;
         }
@@ -370,6 +427,9 @@ namespace ModernUI
                                               "This may cause the affected plugins to malfunction."),
                                            MessageBox::Delete | MessageBox::Cancel,
                                            MessageBox::Cancel);
+        if (call.abandoned()) {
+            return;
+        }
         if (result == MessageBox::Delete) {
             m_removedCustomData << key;
             setModified(true);
@@ -379,12 +439,17 @@ namespace ModernUI
 
     void QuickGroupEditor::cancel()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         if (m_modified) {
             auto result = MessageBox::question(m_dbWidget,
                                                tr("Discard changes?"),
                                                tr("You have unsaved changes to this group."),
                                                MessageBox::Discard | MessageBox::Cancel,
                                                MessageBox::Cancel);
+            if (call.abandoned()) {
+                return;
+            }
             if (result == MessageBox::Cancel) {
                 return;
             }

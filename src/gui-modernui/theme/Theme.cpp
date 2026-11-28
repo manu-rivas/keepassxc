@@ -18,9 +18,7 @@
 #include "Theme.h"
 
 #include <QApplication>
-#include <QDateTime>
 #include <QFile>
-#include <QFileInfo>
 #include <QRegularExpression>
 #include <cmath>
 
@@ -224,9 +222,25 @@ namespace ModernUI
         }
     } // namespace
 
+    namespace
+    {
+        // Set while a light/dark switch is on its way (see Theme::setPreviewDark)
+        std::optional<bool> s_previewDark;
+
+        bool applicationIsDark()
+        {
+            return s_previewDark ? *s_previewDark : (kpxcApp && kpxcApp->isDarkTheme());
+        }
+    } // namespace
+
+    void Theme::setPreviewDark(std::optional<bool> dark)
+    {
+        s_previewDark = dark;
+    }
+
     Theme Theme::current()
     {
-        const bool dark = kpxcApp && kpxcApp->isDarkTheme();
+        const bool dark = applicationIsDark();
         ThemeColors colors = dark ? darkColors() : lightColors();
         // User accent (Appearance panel). A custom accent may be any color: keep links readable.
         QColor accent = Appearance::current().accentColor(dark);
@@ -241,7 +255,7 @@ namespace ModernUI
 
     bool Theme::isPanelCustomized(ColorRole role)
     {
-        const bool dark = kpxcApp && kpxcApp->isDarkTheme();
+        const bool dark = applicationIsDark();
         const auto& appearance = Appearance::current();
         return appearance.panelColor(role, dark).isValid()
                || (role == ColorRole::Details && appearance.panelColor(ColorRole::Cards, dark).isValid());
@@ -260,7 +274,7 @@ namespace ModernUI
         }
         if (role == ColorRole::Details) {
             // Cards: surface color plus text that reads on it
-            const QColor card = appearance.panelColor(ColorRole::Cards, kpxcApp && kpxcApp->isDarkTheme());
+            const QColor card = appearance.panelColor(ColorRole::Cards, applicationIsDark());
             if (card.isValid()) {
                 auto& c = theme.m_colors;
                 const auto cardColors = deriveColors(card, false, lightColors(), darkColors());
@@ -318,20 +332,7 @@ namespace ModernUI
         };
 
         const auto& appearance = Appearance::current();
-        QString qss = qssTemplate;
-        if (!appearance.customStyleSheet.isEmpty()) {
-            // User style sheet on top of the Modern one; it may use the same color tokens.
-            static QString cachedPath;
-            static QDateTime cachedModified;
-            static QString cachedSheet;
-            const QFileInfo info(appearance.customStyleSheet);
-            if (cachedPath != appearance.customStyleSheet || cachedModified != info.lastModified()) {
-                cachedPath = appearance.customStyleSheet;
-                cachedModified = info.lastModified();
-                cachedSheet = Appearance::loadCustomStyleSheet(cachedPath);
-            }
-            qss += QStringLiteral("\n/* ---- user style sheet ---- */\n") + cachedSheet;
-        }
+        const QString& qss = qssTemplate;
         static const QRegularExpression tokenPattern(QStringLiteral("@([A-Za-z]+)@"));
         QString result;
         result.reserve(qss.size());

@@ -18,7 +18,7 @@
 #ifndef KEEPASSXC_MODERNUI_QUICKENTRYMODEL_H
 #define KEEPASSXC_MODERNUI_QUICKENTRYMODEL_H
 
-#include <QIdentityProxyModel>
+#include <QAbstractListModel>
 #include <QPointer>
 
 class Entry;
@@ -31,9 +31,13 @@ namespace ModernUI
      *
      * Source: the (hidden) Classic EntryView's model, so sorting, filtering, search and the current group are
      * exactly the Classic ones. Each row exposes display data of the title, username and URL columns plus
-     * non-secret metadata. The password column, notes and attribute values are never mapped.
+     * non-secret metadata, through the roles below and nothing else.
+     *
+     * This is a list model of its own, not a proxy: QML gets one column and these roles only. The Classic
+     * model (with its password and notes columns) is not reachable from it: there is no sourceModel property,
+     * and data() answers no other role or column.
      */
-    class QuickEntryModel : public QIdentityProxyModel
+    class QuickEntryModel : public QAbstractListModel
     {
         Q_OBJECT
 
@@ -55,16 +59,27 @@ namespace ModernUI
         QuickEntryModel(EntryView* entryView, int imageKey, QObject* parent = nullptr);
 
         QHash<int, QByteArray> roleNames() const override;
+        int rowCount(const QModelIndex& parent = {}) const override;
         QVariant data(const QModelIndex& index, int role) const override;
 
         Entry* entryAt(int row) const;
         int rowOf(const Entry* entry) const;
+        // Refreshes the row of an entry whose change the Classic model does not announce (see .cpp)
+        void refreshEntry(const Entry* entry);
 
     private:
         QString columnText(const QModelIndex& index, int column) const;
         void forwardDataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight);
 
         QPointer<EntryView> m_entryView;
+        QPointer<QAbstractItemModel> m_source;
+        // State between the two halves of a layout change or a move of the Classic model
+        QModelIndexList m_layoutIndexes;
+        QList<QPersistentModelIndex> m_layoutSources;
+        bool m_moving = false;
+        // The entries row by row, taken when the Classic model announces a reset (see the constructor)
+        QList<const Entry*> m_rowsBeforeReset;
+        QList<const Entry*> rowEntries() const;
         int m_imageKey;
     };
 } // namespace ModernUI

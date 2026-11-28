@@ -34,12 +34,14 @@ Rectangle {
         spacing: 10
         ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; color: toast.pal.accent }
         Text {
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: toast.title
             font: theme.bodyStrongFont
             color: toast.pal.content
         }
         Text {
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: toast.message
             visible: text.length > 0
@@ -54,6 +56,7 @@ Rectangle {
             hoverEnabled: true
             Accessible.name: text
             contentItem: Text {
+                textFormat: Text.PlainText
                 text: clearButton.text
                 font: theme.bodyStrongFont
                 color: toast.pal.accent

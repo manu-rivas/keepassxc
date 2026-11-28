@@ -37,7 +37,7 @@ namespace ModernUI
 
     /**
      * Qt Quick rendering of the Modern three-column view (sidebar | entries | details), hosted in a
-     * QQuickWidget inside the Widgets DatabaseView. Used in the "modern-quick" interface mode.
+     * QQuickWidget inside DatabaseView. Used in the Modern interface mode.
      *
      * All database tabs share one QML engine (types, components and images are loaded once); each view
      * gets its own context with its own "kpxc" bridge. The QML scene only presents data and sends requests
@@ -68,6 +68,10 @@ namespace ModernUI
         static QuickTheme* sharedTheme();
         // Re-reads the theme for all Qt Quick views
         static void refreshTheme();
+        // Requests for remote or non-resource URLs that the engine refused (the scene is offline); for tests
+        static int blockedRequests();
+        // Collects what the scene no longer references (called after a database locks)
+        static void releaseMemory();
         // Views using the shared engine hold a reference; the engine is destroyed with the last one, before
         // QApplication goes away (destroying it during ~QApplication can block on its image reader thread).
         static void acquireEngine();

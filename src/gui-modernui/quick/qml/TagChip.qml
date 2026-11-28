@@ -15,7 +15,8 @@ Rectangle {
     property bool small: false
     signal removeClicked()
 
-    readonly property string ownColor: kpxc.tagColors[chip.text] || ""
+    // Own keys only: a tag may be named "constructor" or "toString"
+    readonly property string ownColor: (Object.prototype.hasOwnProperty.call(kpxc.tagColors, chip.text) ? kpxc.tagColors[chip.text] : "")
     readonly property color base: ownColor.length > 0 ? ownColor
                                 : theme.tagTint === "accent" ? pal.accent : pal.textSecondary
     readonly property string style: theme.tagStyle
@@ -56,12 +57,14 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 4
         Text {
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: chip.text
             font: theme.captionFont
             color: chip.foreground
         }
         Text {
+            textFormat: Text.PlainText
             visible: chip.removable
             anchors.verticalCenter: parent.verticalCenter
             text: "×"

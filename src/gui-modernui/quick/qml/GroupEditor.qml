@@ -17,9 +17,16 @@ Rectangle {
     property int iconNumber: 0
     property string iconUuid: ""
     property string applyIconTo: "none"
+    property string groupColor: ""
     color: pal.background
 
     function markEdited() { editor.modified = true }
+
+    // The database is about to lock or reload and the user chose to keep these changes
+    Connections {
+        target: view.editor
+        function onCommitRequested() { view.save() }
+    }
     function triOptions(inherited) {
         return [{ value: "0", label: inherited ? qsTr("Inherit (on)") : qsTr("Inherit (off)") },
                 { value: "1", label: qsTr("On") },
@@ -44,6 +51,7 @@ Rectangle {
             iconNumber: iconNumber,
             iconUuid: iconUuid,
             applyIconTo: applyIconTo,
+            color: groupColor,
             browser: browser
         }
     }
@@ -60,6 +68,7 @@ Rectangle {
         sequenceInput.text = editor.sequence
         iconNumber = editor.iconNumber
         iconUuid = editor.iconUuid
+        groupColor = editor.color
         nameInput.forceActiveFocus()
         if (editor.creating)
             nameInput.selectAll()
@@ -93,6 +102,7 @@ Rectangle {
         }
     }
     component Caption: Text {
+        textFormat: Text.PlainText
         font: theme.captionFont
         color: view.pal.cardTextSecondary
     }
@@ -117,6 +127,7 @@ Rectangle {
                 onClicked: view.editor.cancel()
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: view.editor.creating ? qsTr("New group") : qsTr("Edit group")
@@ -200,11 +211,13 @@ Rectangle {
                         visible: view.editor.parentName.length > 0
                         ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 12; color: view.pal.textTertiary }
                         Text {
+                            textFormat: Text.PlainText
                             text: view.editor.creating ? qsTr("In %1").arg(view.editor.parentName) : view.editor.parentName
                             font: theme.captionFont
                             color: view.pal.textTertiary
                         }
                         Text {
+                            textFormat: Text.PlainText
                             visible: !view.editor.creating
                             text: "·  " + qsTr("%n entries", "", view.editor.entryCount)
                             font: theme.captionFont
@@ -215,6 +228,7 @@ Rectangle {
             }
 
             Text {
+                textFormat: Text.PlainText
                 objectName: "modernQuickGroupEditorError"
                 Layout.fillWidth: true
                 visible: view.editor.error.length > 0
@@ -251,7 +265,7 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     ModernIcon { name: "calendar"; size: 18; color: view.pal.textSecondary }
-                    Text { Layout.fillWidth: true; leftPadding: 8; text: qsTr("Expires"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; leftPadding: 8; text: qsTr("Expires"); font: theme.bodyFont; color: view.pal.cardText }
                     Toggle { id: expiresToggle; objectName: "modernQuickGroupEditorExpires"; text: qsTr("Expires"); pal: view.pal; onToggled: view.markEdited() }
                 }
                 PlainInput {
@@ -277,7 +291,7 @@ Rectangle {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
-                        Text { text: qsTr("Search"); font: theme.bodyFont; color: view.pal.cardText }
+                        Text { textFormat: Text.PlainText; text: qsTr("Search"); font: theme.bodyFont; color: view.pal.cardText }
                         Caption { Layout.fillWidth: true; text: qsTr("Include this group's entries in searches"); wrapMode: Text.WordWrap }
                     }
                     Segmented {
@@ -295,7 +309,7 @@ Rectangle {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
-                        Text { text: qsTr("Auto-Type"); font: theme.bodyFont; color: view.pal.cardText }
+                        Text { textFormat: Text.PlainText; text: qsTr("Auto-Type"); font: theme.bodyFont; color: view.pal.cardText }
                         Caption { Layout.fillWidth: true; text: qsTr("Allow Auto-Type for this group's entries"); wrapMode: Text.WordWrap }
                     }
                     Segmented {
@@ -308,7 +322,7 @@ Rectangle {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { Layout.fillWidth: true; text: qsTr("Default Auto-Type sequence"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Default Auto-Type sequence"); font: theme.bodyFont; color: view.pal.cardText }
                     Caption { text: customSequenceToggle.checked ? qsTr("Custom") : qsTr("Inherited") }
                     Toggle { id: customSequenceToggle; objectName: "modernQuickGroupEditorCustomSequence"; text: qsTr("Use a custom default sequence"); pal: view.pal; onToggled: view.markEdited() }
                 }
@@ -351,11 +365,40 @@ Rectangle {
                     iconUuid: view.iconUuid
                     onPicked: (number, uuid) => { view.iconNumber = number; view.iconUuid = uuid; view.markEdited() }
                 }
+                // Color of the group's name in the sidebar
+                RowLayout {
+                    objectName: "modernQuickGroupEditorColor"
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Color in the sidebar"); font: theme.bodyFont; color: view.pal.cardText }
+                    Rectangle {
+                        width: 22
+                        height: 22
+                        radius: 11
+                        color: view.groupColor.length > 0 ? view.groupColor : "transparent"
+                        border.width: 1
+                        border.color: view.pal.border
+                        Text { textFormat: Text.PlainText; anchors.centerIn: parent; visible: view.groupColor.length === 0; text: "–"; font: theme.captionFont; color: view.pal.cardTextSecondary }
+                    }
+                    TextButton {
+                        text: qsTr("Choose…")
+                        pal: view.pal
+                        onClicked: view.groupColor = view.editor.pickColor(view.groupColor)
+                    }
+                    IconButton {
+                        visible: view.groupColor.length > 0
+                        iconName: "trash"
+                        iconSize: 15
+                        text: qsTr("Clear color")
+                        pal: view.pal
+                        onClicked: { view.groupColor = ""; view.markEdited() }
+                    }
+                }
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.bottomMargin: 4
                     visible: !view.editor.creating && (view.editor.entryCount > 0 || view.editor.groupCount > 0)
-                    Text { Layout.fillWidth: true; text: qsTr("Also apply to"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Also apply to"); font: theme.bodyFont; color: view.pal.cardText }
                     Segmented {
                         objectName: "modernQuickGroupEditorApplyIcon"
                         pal: view.pal
@@ -385,7 +428,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.bottomMargin: 4
                         spacing: 4
-                        Text { Layout.fillWidth: true; text: modelData.label; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
+                        Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData.label; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
                         Segmented {
                             pal: view.pal
                             value: String(parent.value)
@@ -412,7 +455,7 @@ Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
                         spacing: 12
-                        Text { Layout.preferredWidth: 96; text: modelData.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
+                        Text { textFormat: Text.PlainText; Layout.preferredWidth: 96; text: modelData.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
                         TextEdit {
                             Layout.fillWidth: true
                             readOnly: true
@@ -434,8 +477,8 @@ Rectangle {
                         Layout.fillWidth: true
                         Column {
                             Layout.fillWidth: true
-                            Text { width: parent.width; text: modelData.key; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideMiddle }
-                            Text { width: parent.width; text: modelData.value; font: theme.captionFont; color: view.pal.cardTextSecondary; elide: Text.ElideRight }
+                            Text { textFormat: Text.PlainText; width: parent.width; text: modelData.key; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideMiddle }
+                            Text { textFormat: Text.PlainText; width: parent.width; text: modelData.value; font: theme.captionFont; color: view.pal.cardTextSecondary; elide: Text.ElideRight }
                         }
                         IconButton {
                             iconName: "trash"
@@ -459,6 +502,7 @@ Rectangle {
                 onClicked: view.editor.moreOptions(view.form())
                 background: Item {}
                 contentItem: Text {
+                    textFormat: Text.PlainText
                     text: moreButton.text
                     font: theme.bodyFont
                     color: view.pal.accent

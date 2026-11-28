@@ -129,6 +129,7 @@ Rectangle {
                 onClicked: kpxc.closePage()
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Settings")
@@ -195,6 +196,7 @@ Rectangle {
                             color: tab.active ? view.pal.accent : view.pal.cardTextSecondary
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             text: tab.text
                             font: tab.active ? theme.bodyStrongFont : theme.bodyFont
@@ -255,6 +257,7 @@ Rectangle {
                             spacing: 10
                             ModernIcon { name: card.modelData.icon; size: 16; color: view.pal.accent }
                             Text {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: card.modelData.title
                                 font: theme.bodyStrongFont
@@ -294,6 +297,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 12
             Text {
+                textFormat: Text.PlainText
                 visible: text.length > 0
                 Layout.fillWidth: row.type !== "text"
                 Layout.preferredWidth: row.type === "text" ? 170 : -1
@@ -304,6 +308,7 @@ Rectangle {
             }
             Item { visible: !row.modelData.label && row.type !== "text"; Layout.fillWidth: true }
             Text {
+                textFormat: Text.PlainText
                 visible: row.modelData.managed === true
                 text: qsTr("Managed")
                 font: theme.captionFont
@@ -326,6 +331,7 @@ Rectangle {
                 onEdited: view.setValue(row.modelData.number.id, value)
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !!row.modelData.number
                 text: row.modelData.number ? row.modelData.number.suffix : ""
                 font: theme.captionFont
@@ -355,6 +361,7 @@ Rectangle {
                 onEdited: view.setValue(row.modelData.id, value)
             }
             Text {
+                textFormat: Text.PlainText
                 visible: row.type === "number" && (row.modelData.suffix || "").length > 0
                 text: row.modelData.suffix || ""
                 font: theme.captionFont
@@ -363,6 +370,7 @@ Rectangle {
 
             // choice
             Text {
+                textFormat: Text.PlainText
                 visible: row.type === "choice" && !!row.modelData.note
                 text: row.modelData.note || ""
                 font: theme.captionFont
@@ -427,6 +435,7 @@ Rectangle {
 
             // Read-only value
             Text {
+                textFormat: Text.PlainText
                 visible: row.type === "readonly"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignRight
@@ -438,6 +447,7 @@ Rectangle {
 
             // KeeShare own certificate
             Text {
+                textFormat: Text.PlainText
                 visible: row.type === "certificate"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignRight
@@ -526,7 +536,8 @@ Rectangle {
             color: view.pal.cardText
             linkColor: view.pal.accent
             wrapMode: Text.WordWrap
-            onLinkActivated: (link) => Qt.openUrlExternally(link)
+            // Links come from translated texts: only web links are opened
+            onLinkActivated: (link) => { if (link.startsWith("https://")) Qt.openUrlExternally(link) }
             HoverHandler { cursorShape: noticeText.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }
     }
@@ -585,6 +596,7 @@ Rectangle {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.bottomMargin: 4
                 text: qsTr("Click an action to change its shortcut")
                 font: theme.captionFont
@@ -613,6 +625,7 @@ Rectangle {
                     contentItem: RowLayout {
                         spacing: 12
                         Text {
+                            textFormat: Text.PlainText
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
                             text: shortcutRow.modelData.name
@@ -630,6 +643,7 @@ Rectangle {
                             border.width: 1
                             border.color: shortcutRow.changed ? view.pal.accent : view.pal.border
                             Text {
+                                textFormat: Text.PlainText
                                 id: keyText
                                 anchors.centerIn: parent
                                 text: shortcutRow.current
@@ -692,6 +706,7 @@ Rectangle {
         contentItem: ColumnLayout {
             spacing: 14
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: capture.title
                 font: theme.bodyStrongFont
@@ -711,6 +726,7 @@ Rectangle {
                 Accessible.role: Accessible.EditableText
                 Accessible.name: qsTr("Enter Shortcut")
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     text: capture.pending.text ? capture.pending.text : qsTr("Press the new shortcut")
                     font: capture.pending.text ? theme.titleFont : theme.bodyFont

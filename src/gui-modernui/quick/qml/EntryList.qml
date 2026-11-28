@@ -24,6 +24,7 @@ Rectangle {
             Layout.rightMargin: 10
             spacing: 8
             Text {
+                textFormat: Text.PlainText
                 text: kpxc.listTitle
                 font: theme.titleFont
                 color: panel.pal.textPrimary
@@ -37,6 +38,7 @@ Rectangle {
                 implicitWidth: countLabel.implicitWidth + 12
                 color: panel.pal.surfaceHover
                 Text {
+                    textFormat: Text.PlainText
                     id: countLabel
                     anchors.centerIn: parent
                     text: entries.count
@@ -72,6 +74,7 @@ Rectangle {
             // Mouse drags start entry drag-and-drop instead of flicking; the wheel and scroll bar still scroll
             interactive: false
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollFade { flickable: entries; color: panel.pal.background }
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Entries")
 
@@ -140,9 +143,10 @@ Rectangle {
                 readonly property bool isCurrent: ListView.isCurrentItem
                 // Entry colors (Properties in the editor). Without a text color, text on a colored row is
                 // black or white, whichever reads better on it.
-                readonly property bool tinted: backgroundColor.length > 0
+                // The model gives "#rrggbb" or nothing; a row being torn down by a model reset has no data left
+                readonly property bool tinted: /^#[0-9a-fA-F]{6}$/.test(backgroundColor)
                 readonly property color onTint: {
-                    const c = Qt.color(backgroundColor.length > 0 ? backgroundColor : "#ffffff")
+                    const c = Qt.color(tinted ? backgroundColor : "#ffffff")
                     return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.55 ? "#1d1d1f" : "#f5f5f7"
                 }
                 readonly property color titleColor: textColor.length > 0 ? textColor
@@ -172,6 +176,7 @@ Rectangle {
                     Drag.hotSpot.x: 14
                     Drag.hotSpot.y: 15
                     Text {
+                        textFormat: Text.PlainText
                         id: dragLabel
                         anchors.centerIn: parent
                         text: entryRow.title
@@ -229,6 +234,20 @@ Rectangle {
                     border.color: entryRow.tinted && !(entries.activeFocus && entries.keyboardUsed)
                                   ? panel.pal.accent : panel.pal.focusRing
                     Behavior on color { ColorAnimation { duration: 110 } }
+
+                    // Selection marker: a short accent bar at the leading edge of the current row
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 3
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: entryRow.isCurrent ? Math.round(parent.height * 0.42) : 0
+                        radius: 1.5
+                        color: panel.pal.accent
+                        opacity: entryRow.isCurrent ? (entries.activeFocus ? 1 : 0.55) : 0
+                        Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                    }
                 }
 
                 RowLayout {
@@ -249,6 +268,7 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 1
                         Text {
+                            textFormat: Text.PlainText
                             Layout.fillWidth: true
                             text: entryRow.title
                             font: theme.bodyStrongFont
@@ -256,6 +276,7 @@ Rectangle {
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             Layout.fillWidth: true
                             visible: theme.showSecondaryLine && text.length > 0
                             text: entryRow.secondary

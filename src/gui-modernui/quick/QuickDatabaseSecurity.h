@@ -112,6 +112,8 @@ namespace ModernUI
 
     signals:
         void hardwareKeysChanged();
+        // The new key is set on the database: the page forgets the passwords typed for it
+        void credentialsApplied();
 
     private slots:
         void hardwareKeyResponse(bool found);

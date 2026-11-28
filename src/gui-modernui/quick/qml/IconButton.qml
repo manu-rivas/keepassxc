@@ -21,9 +21,16 @@ AbstractButton {
     Accessible.role: Accessible.Button
     display: AbstractButton.IconOnly
 
-    ToolTip.visible: hovered && text.length > 0
-    ToolTip.delay: 600
-    ToolTip.text: text
+    // The text is often a name from the database ("Remove <attachment>"): plain text only, see PlainToolTip
+    property bool tipEnabled: true
+    Loader {
+        anchors.fill: parent
+        active: button.tipEnabled && button.hovered && button.text.length > 0
+        sourceComponent: PlainToolTip {
+            text: button.text
+            visible: true
+        }
+    }
 
     background: Rectangle {
         radius: theme.radiusSm

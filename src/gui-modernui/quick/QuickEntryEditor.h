@@ -19,9 +19,11 @@
 #define KEEPASSXC_MODERNUI_QUICKENTRYEDITOR_H
 
 #include <QDateTime>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QScopedPointer>
+#include <QSharedPointer>
 #include <QStringList>
 #include <QVariantList>
 
@@ -33,16 +35,25 @@ class EntryAttachments;
 class Group;
 class OpenSSHKey;
 class QQuickItem;
+namespace Totp
+{
+    struct Settings;
+}
 
 namespace ModernUI
 {
     /**
      * Editing session of one entry for the Qt Quick editor (bridge property "kpxc.editor").
      *
-     * Non-secret values are properties. Secret values (the password and protected custom fields) are never
-     * properties, return values or JavaScript values: fillPassword()/fillField() write them straight into the
-     * QML text input that edits them, and save() reads them back from those inputs in C++. They exist only
-     * inside the input item, as they do in a QLineEdit.
+     * Non-secret values are properties. Secret values (the password, the one-time password secret and protected
+     * custom fields) are never properties or return values of this class: fillPassword(), fillTotpSecret() and
+     * revealField() write them straight into the QML text input that edits them, and save() reads them back
+     * from those inputs in C++.
+     *
+     * What this does and does not guarantee: while it is being edited, a secret is the text of its input
+     * item, as it is in a QLineEdit, so QML code that reads that input's text can see it. The rule for the
+     * QML side is that a secret input's text is never read, bound or copied (the tests scan the scene for
+     * it). A protected custom field is in its input only while the user has it revealed (concealField()).
      *
      * Saving follows EditEntryWidget::commitEntry()/updateEntryData(): history deletions first, then
      * beginUpdate()/endUpdate() on an existing entry (one history item), or a new Entry with a fresh UUID, the
@@ -72,7 +83,8 @@ namespace ModernUI
         Q_PROPERTY(QStringList tags READ tags NOTIFY loaded)
         Q_PROPERTY(bool expires READ expires NOTIFY loaded)
         Q_PROPERTY(QString expiry READ expiry NOTIFY loaded)
-        // [{name, protected}] of the editable custom fields (values are loaded with fillField())
+        // [{name, protected, hasValue}] of the editable custom fields (values are loaded with fillField(), and
+        // with revealField() when protected)
         Q_PROPERTY(QVariantList fields READ fields NOTIFY loaded)
         Q_PROPERTY(bool hasTotp READ hasTotp NOTIFY loaded)
         Q_PROPERTY(int iconNumber READ iconNumber NOTIFY loaded)
@@ -186,7 +198,17 @@ namespace ModernUI
         QString error() const;
 
         Q_INVOKABLE void fillPassword(QQuickItem* input) const;
+        // Loads the value of an unprotected custom field. Protected values are only loaded by revealField().
         Q_INVOKABLE void fillField(int index, QQuickItem* input) const;
+        /**
+         * Protected custom fields: the value is in its input only while the user has it revealed. A hidden
+         * value stays in C++ (the entry itself, or the value set aside by concealField() when it was edited),
+         * so the hidden input is empty and has nothing to give to accessibility clients or to other QML.
+         * token identifies the row for the lifetime of the editor; index is the row's place in fields, or -1
+         * for a field added in this session.
+         */
+        Q_INVOKABLE void revealField(int index, int token, QQuickItem* input);
+        Q_INVOKABLE void concealField(int token, QQuickItem* input);
         Q_INVOKABLE int passwordQuality(QQuickItem* input) const;
 
         // Attachments (edited on a copy; committed on save)
@@ -231,12 +253,15 @@ namespace ModernUI
 
         Q_INVOKABLE void fillTotpSecret(QQuickItem* input) const;
         Q_INVOKABLE bool confirmRemoveTotp();
+        // form: the same {input, type, digits, step, algorithm} map save() takes
+        Q_INVOKABLE QVariantMap totpPreview(const QVariantMap& totp) const;
         // Asked before removing an additional attribute (EditEntryWidget::removeCurrentAttribute)
         Q_INVOKABLE bool confirmRemoveAttribute();
 
         /**
          * Validates and commits the form. Keys: title, username, url, notes, tags, expires, expiry
-         * ("yyyy-MM-dd"), password (the input item), fields ([{name, protected, input}]), iconNumber,
+         * ("yyyy-MM-dd"), password (the input item), fields ([{name, protected, input, source, token,
+         * concealed}]; a concealed field keeps the value held in C++, its input is not read), iconNumber,
          * iconUuid, autoTypeEnabled, customSequence, sequence, associations ([{window, sequence}]),
          * browser ({option key: bool}), excludeFromReports, ssh (sshSettings keys), foregroundColor,
          * backgroundColor, totp ({changed, input, type ("default"/"steam"/"custom"), digits, step, algorithm}).
@@ -257,11 +282,14 @@ namespace ModernUI
         void customDataChanged();
         void passkeyChanged();
         void modifiedChanged();
+        // Asks the page to save its form now (QuickBridge, before a lock or reload takes the database away)
+        void commitRequested();
         void errorChanged();
 
     private:
         void loadFrom(Entry* source);
         void setError(const QString& error);
+        QSharedPointer<Totp::Settings> totpSettingsOf(const QVariantMap& totp, QString* error) const;
         QList<Entry*> visibleHistory() const;
         bool openSshKey(const QVariantMap& ssh,
                         const QString& username,
@@ -279,6 +307,8 @@ namespace ModernUI
         QString m_error;
         QStringList m_preservedKeys;
         QStringList m_fieldKeys;
+        // Values of protected fields that were edited and hidden again, by row token
+        QHash<int, QString> m_concealedValues;
         QScopedPointer<EntryAttachments> m_attachments;
         QList<Entry*> m_deletedHistory;
         QStringList m_removedCustomData;

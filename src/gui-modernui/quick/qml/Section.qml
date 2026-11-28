@@ -57,6 +57,7 @@ Rectangle {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: section.title
                     font: theme.bodyStrongFont
@@ -64,6 +65,7 @@ Rectangle {
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     visible: section.summary.length > 0
                     text: section.summary
@@ -73,6 +75,7 @@ Rectangle {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 id: chevron
                 anchors.right: parent.right
                 anchors.rightMargin: 18

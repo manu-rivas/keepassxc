@@ -19,6 +19,7 @@ Rectangle {
     ]
 
     Text {
+        textFormat: Text.PlainText
         x: 24
         y: 18
         text: qsTr("Preview")
@@ -52,7 +53,7 @@ Rectangle {
                     y: 14
                     width: parent.width - 20
                     spacing: 3
-                    Text { text: "Demo Vault"; font: theme.bodyStrongFont; color: theme.sidebar.textPrimary; leftPadding: 6; bottomPadding: 8 }
+                    Text { textFormat: Text.PlainText; text: "Demo Vault"; font: theme.bodyStrongFont; color: theme.sidebar.textPrimary; leftPadding: 6; bottomPadding: 8 }
                     Repeater {
                         model: [qsTr("All Entries"), "Work", "Social", "Finance"]
                         delegate: Rectangle {
@@ -63,6 +64,7 @@ Rectangle {
                             radius: theme.radiusMd
                             color: index === 0 ? theme.sidebar.surfaceSelected : "transparent"
                             Text {
+                                textFormat: Text.PlainText
                                 x: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData
@@ -84,7 +86,7 @@ Rectangle {
                     y: 12
                     width: parent.width
                     spacing: 2
-                    Text { x: 14; text: qsTr("All Entries"); font: theme.titleFont; color: theme.list.textPrimary; bottomPadding: 8 }
+                    Text { textFormat: Text.PlainText; x: 14; text: qsTr("All Entries"); font: theme.titleFont; color: theme.list.textPrimary; bottomPadding: 8 }
                     Repeater {
                         model: preview.sample
                         delegate: Rectangle {
@@ -105,6 +107,7 @@ Rectangle {
                                     radius: theme.radiusMd
                                     color: Qt.hsla(modelData.hue, 0.45, theme.list.dark ? 0.28 : 0.90, 1)
                                     Text {
+                                        textFormat: Text.PlainText
                                         anchors.centerIn: parent
                                         text: modelData.title[0]
                                         font: theme.bodyStrongFont
@@ -113,8 +116,9 @@ Rectangle {
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    Text { text: modelData.title; font: theme.bodyStrongFont; color: theme.list.textPrimary }
+                                    Text { textFormat: Text.PlainText; text: modelData.title; font: theme.bodyStrongFont; color: theme.list.textPrimary }
                                     Text {
+                                        textFormat: Text.PlainText
                                         visible: theme.showSecondaryLine
                                         text: modelData.user
                                         font: theme.captionFont
@@ -143,9 +147,9 @@ Rectangle {
                         Rectangle {
                             width: 36; height: 36; radius: theme.radiusLg
                             color: Qt.hsla(0.42, 0.45, theme.details.dark ? 0.28 : 0.90, 1)
-                            Text { anchors.centerIn: parent; text: "D"; font: theme.titleFont; color: Qt.hsla(0.42, 0.55, theme.details.dark ? 0.80 : 0.32, 1) }
+                            Text { textFormat: Text.PlainText; anchors.centerIn: parent; text: "D"; font: theme.titleFont; color: Qt.hsla(0.42, 0.55, theme.details.dark ? 0.80 : 0.32, 1) }
                         }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: "Demo Bank"; font: theme.headlineFont; color: theme.details.textPrimary }
+                        Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "Demo Bank"; font: theme.headlineFont; color: theme.details.textPrimary }
                     }
                     Rectangle {
                         width: parent.width
@@ -159,12 +163,12 @@ Rectangle {
                             y: 10
                             spacing: 10
                             Column {
-                                Text { text: qsTr("Username"); font: theme.captionFont; color: theme.details.cardTextSecondary }
-                                Text { text: "customer-0042"; font: theme.bodyFont; color: theme.details.cardText }
+                                Text { textFormat: Text.PlainText; text: qsTr("Username"); font: theme.captionFont; color: theme.details.cardTextSecondary }
+                                Text { textFormat: Text.PlainText; text: "customer-0042"; font: theme.bodyFont; color: theme.details.cardText }
                             }
                             Column {
-                                Text { text: qsTr("Password"); font: theme.captionFont; color: theme.details.cardTextSecondary }
-                                Text { text: "••••••••••"; font: theme.bodyFont; color: theme.details.cardText }
+                                Text { textFormat: Text.PlainText; text: qsTr("Password"); font: theme.captionFont; color: theme.details.cardTextSecondary }
+                                Text { textFormat: Text.PlainText; text: "••••••••••"; font: theme.bodyFont; color: theme.details.cardText }
                             }
                         }
                     }
@@ -173,9 +177,10 @@ Rectangle {
                         Rectangle {
                             width: saveText.implicitWidth + 24; height: 30; radius: theme.radiusMd
                             color: theme.details.accent
-                            Text { id: saveText; anchors.centerIn: parent; text: qsTr("Save"); font: theme.bodyStrongFont; color: theme.details.textOnAccent }
+                            Text { textFormat: Text.PlainText; id: saveText; anchors.centerIn: parent; text: qsTr("Save"); font: theme.bodyStrongFont; color: theme.details.textOnAccent }
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.parent.width - saveText.implicitWidth - 32
                             elide: Text.ElideRight
@@ -189,7 +194,7 @@ Rectangle {
                         height: warn.implicitHeight + 14
                         radius: theme.radiusMd
                         color: theme.details.warningSurface
-                        Text { id: warn; x: 10; anchors.verticalCenter: parent.verticalCenter; text: qsTr("This entry expires soon."); font: theme.captionFont; color: theme.details.warning }
+                        Text { textFormat: Text.PlainText; id: warn; x: 10; anchors.verticalCenter: parent.verticalCenter; text: qsTr("This entry expires soon."); font: theme.captionFont; color: theme.details.warning }
                     }
                 }
             }

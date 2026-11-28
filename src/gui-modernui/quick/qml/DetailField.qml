@@ -11,11 +11,34 @@ Item {
     property string label
     property var pal: theme.details
     property bool divider: true
+    // A row that can be clicked as a whole (the details pane copies the value): hover feedback and a hint
+    property bool interactive: false
+    property string hint: qsTr("Click to copy")
+    signal activated()
     default property alias content: valueSlot.data
     property alias actions: actionRow.data
 
     Layout.fillWidth: true
     implicitHeight: column.implicitHeight + 20
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 3
+        radius: theme.radiusMd
+        color: field.pal.accent
+        opacity: !field.interactive ? 0 : rowTap.pressed ? 0.12 : rowHover.hovered ? 0.06 : 0
+        Behavior on opacity { NumberAnimation { duration: 110 } }
+    }
+    Item {
+        // The value side of the row; the action buttons keep their own clicks
+        anchors.left: parent.left
+        anchors.right: actionRow.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        enabled: field.interactive
+        HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: rowTap; onTapped: field.activated() }
+    }
 
     Column {
         id: column
@@ -25,10 +48,23 @@ Item {
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         spacing: 3
-        Text {
-            text: field.label
-            font: theme.captionFont
-            color: field.pal.textSecondary
+        Row {
+            spacing: 6
+            Text {
+                textFormat: Text.PlainText
+                text: field.label
+                font: theme.captionFont
+                color: field.pal.textSecondary
+            }
+            Text {
+                textFormat: Text.PlainText
+                visible: field.interactive
+                text: field.hint
+                font: theme.captionFont
+                color: field.pal.accent
+                opacity: rowHover.hovered ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 110 } }
+            }
         }
         Item {
             id: valueSlot

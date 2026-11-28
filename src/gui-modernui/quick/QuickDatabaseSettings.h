@@ -81,6 +81,7 @@ namespace ModernUI
         void securityTab(const QString& tab);
 
     private:
+        bool m_saving = false;
         bool saveGeneral(const QVariantMap& form);
 
         QPointer<DatabaseWidget> m_dbWidget;

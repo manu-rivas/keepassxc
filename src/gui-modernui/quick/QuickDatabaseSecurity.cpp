@@ -16,6 +16,7 @@
  */
 
 #include "QuickDatabaseSecurity.h"
+#include "QuickSession.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -102,9 +103,10 @@ namespace ModernUI
         }
 
         // QMessageBox with an accept button and Cancel as the default, as the standard pages build them
-        bool confirmWarning(const QString& title, const QString& text, const QString& acceptText)
+        bool confirmWarning(QWidget* parent, const QString& title, const QString& text, const QString& acceptText)
         {
-            QMessageBox warning(getMainWindow());
+            // Parented to the database widget, so DatabaseWidget::lock() closes it with everything else
+            QMessageBox warning(parent);
             warning.setIcon(QMessageBox::Warning);
             warning.setWindowTitle(title);
             warning.setText(text);
@@ -344,6 +346,8 @@ namespace ModernUI
     // KeyFileEditWidget::browseKeyFile()
     QString QuickDatabaseSecurity::browseKeyFile()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget ? m_dbWidget->database() : QSharedPointer<Database>();
         if (!db) {
             return {};
@@ -353,20 +357,26 @@ namespace ModernUI
                                       QCoreApplication::translate("KeyFileEditWidget", "All files"));
         const auto fileName = fileDialog()->getOpenFileName(
             m_dbWidget, QCoreApplication::translate("KeyFileEditWidget", "Select a key file"), QString(), filters);
+        if (call.abandoned()) {
+            return {};
+        }
         if (fileName.isEmpty()) {
             return {};
         }
         if (QFileInfo(fileName).canonicalFilePath() == db->canonicalFilePath()) {
-            MessageBox::critical(getMainWindow(),
+            MessageBox::critical(m_dbWidget,
                                  QCoreApplication::translate("KeyFileEditWidget", "Invalid Key File"),
                                  QCoreApplication::translate("KeyFileEditWidget",
                                                              "You cannot use the current database as its own keyfile. "
                                                              "Please choose a different file or generate a new key "
                                                              "file."));
+            if (call.abandoned()) {
+                return {};
+            }
             return {};
         } else if (fileName.endsWith(".kdbx", Qt::CaseInsensitive)) {
             auto response = MessageBox::warning(
-                getMainWindow(),
+                m_dbWidget,
                 QCoreApplication::translate("KeyFileEditWidget", "Suspicious Key File"),
                 QCoreApplication::translate("KeyFileEditWidget",
                                             "The chosen key file looks like a password database file. A key file "
@@ -375,6 +385,9 @@ namespace ModernUI
                                             "file?"),
                 MessageBox::Continue | MessageBox::Cancel,
                 MessageBox::Cancel);
+            if (call.abandoned()) {
+                return {};
+            }
             if (response != MessageBox::Continue) {
                 return {};
             }
@@ -385,21 +398,29 @@ namespace ModernUI
     // KeyFileEditWidget::createKeyFile()
     QString QuickDatabaseSecurity::createKeyFile()
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         const auto filters = QStringLiteral("%1 (*.keyx *.key);;%2 (*)")
                                  .arg(QCoreApplication::translate("KeyFileEditWidget", "Key files"),
                                       QCoreApplication::translate("KeyFileEditWidget", "All files"));
         const auto fileName = fileDialog()->getSaveFileName(
             m_dbWidget, QCoreApplication::translate("KeyFileEditWidget", "Create Key File…"), QString(), filters);
+        if (call.abandoned()) {
+            return {};
+        }
         if (fileName.isEmpty()) {
             return {};
         }
         QString errorMsg;
         if (!FileKey::create(fileName, &errorMsg)) {
-            MessageBox::critical(getMainWindow(),
+            MessageBox::critical(m_dbWidget,
                                  QCoreApplication::translate("KeyFileEditWidget", "Error creating key file"),
                                  QCoreApplication::translate("KeyFileEditWidget", "Unable to create key file: %1")
                                      .arg(errorMsg),
                                  MessageBox::Ok);
+            if (call.abandoned()) {
+                return {};
+            }
             return {};
         }
         return fileName;
@@ -491,6 +512,8 @@ namespace ModernUI
     // benchmarkTransformRounds()
     QVariantMap QuickDatabaseSecurity::benchmark(const QString& kdfText, int memory, int parallelism, int millisecs) const
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         const auto uuid = QUuid(kdfText);
         if (!KeePass2::KDBX4_KDFS.contains(uuid) && !KeePass2::KDBX3_KDFS.contains(uuid)) {
             return {};
@@ -516,6 +539,9 @@ namespace ModernUI
             }
         }
         int rounds = AsyncTask::runAndWaitForFuture([&kdf, millisecs]() { return kdf->benchmark(millisecs); });
+        if (call.abandoned()) {
+            return {};
+        }
         QApplication::restoreOverrideCursor();
 
         return {{QStringLiteral("rounds"), qBound(1, rounds, MaxRounds)},
@@ -550,6 +576,9 @@ namespace ModernUI
             }
             return false;
         }
+        if (Session::isRetired(this) || !m_dbWidget || m_dbWidget->isLocked()) {
+            return false;
+        }
         if (!saveEncryption(form.value(QStringLiteral("encryption")).toMap())) {
             if (tab) {
                 *tab = QStringLiteral("encryption");
@@ -562,6 +591,8 @@ namespace ModernUI
     // DatabaseSettingsWidgetDatabaseKey::saveSettings(), step by step
     bool QuickDatabaseSecurity::saveCredentials(const QVariantMap& form)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget->database();
         const auto passwordForm = form.value(QStringLiteral("password")).toMap();
         const auto keyFileForm = form.value(QStringLiteral("keyFile")).toMap();
@@ -602,8 +633,11 @@ namespace ModernUI
             return true;
         }
 
-        auto failed = [](const QString& error) {
-            MessageBox::critical(getMainWindow(), keyTr("Failed to change database credentials"), error, MessageBox::Ok);
+        auto failed = [this, &call](const QString& error) {
+            MessageBox::critical(m_dbWidget, keyTr("Failed to change database credentials"), error, MessageBox::Ok);
+            if (call.abandoned()) {
+                return false;
+            }
             return false;
         };
 
@@ -613,11 +647,12 @@ namespace ModernUI
         const auto password = secretOf(passwordForm.value(QStringLiteral("input")));
         if (passwordState != keep && (passwordState != edit || password.isEmpty())) {
             // Show warning if database password has not been set
-            if (!confirmWarning(keyTr("No password set"),
+            if (!confirmWarning(m_dbWidget, keyTr("No password set"),
                                 keyTr("WARNING! You have not set a password. Using a database without "
                                       "a password is strongly discouraged!\n\n"
                                       "Are you sure you want to continue without a password?"),
-                                keyTr("Continue without password"))) {
+                                keyTr("Continue without password"))
+                || call.abandoned()) {
                 return false;
             }
         } else if (passwordState == edit) {
@@ -635,22 +670,28 @@ namespace ModernUI
             const auto quality = PasswordHealth(password).quality();
             auto minQuality = qBound(0, config()->get(Config::Security_DatabasePasswordMinimumQuality).toInt(), 4);
             if (quality < static_cast<PasswordHealth::Quality>(minQuality)) {
-                MessageBox::critical(getMainWindow(),
+                MessageBox::critical(m_dbWidget,
                                      keyTr("Weak password"),
                                      keyTr("The provided password does not meet the minimum quality requirement."),
                                      MessageBox::Ok,
                                      MessageBox::Ok);
+                if (call.abandoned()) {
+                    return {};
+                }
                 return false;
             }
             // Show warning if database password is weak or poor
             if (quality < PasswordHealth::Quality::Good) {
                 auto dialogResult =
-                    MessageBox::warning(getMainWindow(),
+                    MessageBox::warning(m_dbWidget,
                                         keyTr("Weak password"),
                                         keyTr("This is a weak password! For better protection of your secrets, "
                                               "you should choose a stronger password."),
                                         MessageBox::ContinueWithWeakPass | MessageBox::Cancel,
                                         MessageBox::Cancel);
+                if (call.abandoned()) {
+                    return {};
+                }
                 if (dialogResult == MessageBox::Cancel) {
                     return false;
                 }
@@ -668,7 +709,7 @@ namespace ModernUI
                                   .arg(fileKeyName, fileKeyError));
             }
             if (fileKey->type() != FileKey::KeePass2XMLv2 && fileKey->type() != FileKey::Hashed) {
-                QMessageBox::warning(getMainWindow(),
+                QMessageBox::warning(m_dbWidget,
                                      QCoreApplication::translate("KeyFileEditWidget", "Old key file format"),
                                      QCoreApplication::translate("KeyFileEditWidget",
                                                                  "You selected a key file in an old format which "
@@ -676,6 +717,9 @@ namespace ModernUI
                                                                  "<br><br>Please consider generating a new key file "
                                                                  "instead."),
                                      QMessageBox::Ok);
+                if (call.abandoned()) {
+                    return {};
+                }
             }
             newKey->addKey(fileKey);
         } else if (keyFileState == keep && oldFileKey) {
@@ -690,6 +734,9 @@ namespace ModernUI
             }
             const auto slot = m_slots.at(index);
             bool valid = AsyncTask::runAndWaitForFuture([&slot] { return YubiKey::instance()->testChallenge(slot); });
+            if (call.abandoned()) {
+                return {};
+            }
             if (!valid) {
                 return failed(QCoreApplication::translate(
                     "YubiKeyEditWidget", "Selected hardware key slot does not support challenge-response!"));
@@ -700,25 +747,37 @@ namespace ModernUI
         }
 
         if (newKey->keys().isEmpty() && newKey->challengeResponseKeys().isEmpty()) {
-            MessageBox::critical(getMainWindow(),
+            MessageBox::critical(m_dbWidget,
                                  keyTr("No encryption key added"),
                                  keyTr("You must add at least one encryption key to secure your database!"),
                                  MessageBox::Ok,
                                  MessageBox::Ok);
+            if (call.abandoned()) {
+                return {};
+            }
             return false;
         }
 
+        // The steps above waited in nested event loops: only the open, unlocked database of this page is changed
+        if (call.abandoned() || !m_dbWidget || m_dbWidget->isLocked() || m_dbWidget->database() != db) {
+            return false;
+        }
         db->setKey(newKey, true, false, false);
         getQuickUnlock()->reset(db->publicUuid());
         if (dirty) {
             db->markAsModified();
         }
+        // As the Classic page, which reloads itself after a save: a later step may still fail and leave the
+        // page open, and the passwords just applied must not stay in its inputs
+        emit credentialsApplied();
         return true;
     }
 
     // DatabaseSettingsWidgetEncryption::saveSettings(), step by step
     bool QuickDatabaseSecurity::saveEncryption(const QVariantMap& form)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
         auto db = m_dbWidget->database();
         const auto& initial = m_initialEncryption;
         if (form.isEmpty() || initial.isEmpty()) {
@@ -768,6 +827,9 @@ namespace ModernUI
                  / 100)
                 * 100;
             int rounds = AsyncTask::runAndWaitForFuture([&kdf, time]() { return kdf->benchmark(time); });
+            if (call.abandoned()) {
+                return {};
+            }
             kdf->setRounds(rounds);
             bool ok = db->changeKdf(kdf);
             QApplication::restoreOverrideCursor();
@@ -786,24 +848,32 @@ namespace ModernUI
         // first perform safety check for KDF rounds
         if (isArgon2(kdfChoice) && rounds > 10000) {
             if (!confirmWarning(
+                    m_dbWidget,
                     encryptionTr("Number of rounds too high", "Key transformation rounds"),
                     encryptionTr("You are using a very high number of key transform rounds with Argon2.\n\n"
                                  "If you keep this number, your database may take hours, days, or even longer to "
                                  "open."),
-                    encryptionTr("Understood, keep number"))) {
+                    encryptionTr("Understood, keep number"))
+                || call.abandoned()) {
                 return false;
             }
         } else if (isAesKdf(kdfChoice) && rounds < 100000) {
             if (!confirmWarning(
+                    m_dbWidget,
                     encryptionTr("Number of rounds too low", "Key transformation rounds"),
                     encryptionTr("You are using a very low number of key transform rounds with AES-KDF.\n\n"
                                  "If you keep this number, your database will not be protected from brute force "
                                  "attacks."),
-                    encryptionTr("Understood, keep number"))) {
+                    encryptionTr("Understood, keep number"))
+                || call.abandoned()) {
                 return false;
             }
         }
 
+        // The steps above waited in nested event loops: only the open, unlocked database of this page is changed
+        if (call.abandoned() || !m_dbWidget || m_dbWidget->isLocked() || m_dbWidget->database() != db) {
+            return false;
+        }
         db->setCipher(cipher);
 
         // remove a stored decryption time from custom data when advanced settings are used
@@ -826,10 +896,13 @@ namespace ModernUI
         QApplication::restoreOverrideCursor();
 
         if (!ok) {
-            MessageBox::warning(getMainWindow(),
+            MessageBox::warning(m_dbWidget,
                                 encryptionTr("KDF unchanged"),
                                 encryptionTr("Failed to transform key with new KDF parameters; KDF unchanged."),
                                 MessageBox::Ok);
+            if (call.abandoned()) {
+                return {};
+            }
         }
         return ok;
     }

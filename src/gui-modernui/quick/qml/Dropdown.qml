@@ -23,6 +23,7 @@ ComboBox {
         border.color: dropdown.activeFocus ? dropdown.pal.accent : dropdown.pal.border
     }
     contentItem: Text {
+        textFormat: Text.PlainText
         leftPadding: 10
         rightPadding: 28
         verticalAlignment: Text.AlignVCenter
@@ -46,6 +47,7 @@ ComboBox {
         height: 30
         highlighted: dropdown.highlightedIndex === index
         contentItem: Text {
+            textFormat: Text.PlainText
             text: dropdown.labelOf(option.modelData).length > 0 ? dropdown.labelOf(option.modelData) : qsTr("None")
             font: theme.bodyFont
             color: dropdown.labelOf(option.modelData).length > 0 ? dropdown.pal.cardText : dropdown.pal.textTertiary

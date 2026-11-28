@@ -30,6 +30,7 @@ Rectangle {
     }
 
     component ValueText: Text {
+        textFormat: Text.PlainText
         width: parent ? parent.width : implicitWidth
         font: theme.bodyFont
         color: panel.pal.cardText
@@ -86,7 +87,11 @@ Rectangle {
             }
         }
     }
-    NumberAnimation { id: fadeIn; target: flick; property: "opacity"; from: 0.35; to: 1; duration: 160; easing.type: Easing.OutCubic }
+    ParallelAnimation {
+        id: fadeIn
+        NumberAnimation { target: flick; property: "opacity"; from: 0.35; to: 1; duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { target: content; property: "y"; from: 30; to: 24; duration: 180; easing.type: Easing.OutCubic }
+    }
 
     Loader {
         id: editorLoader
@@ -120,6 +125,7 @@ Rectangle {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollFade { flickable: flick; color: panel.pal.background }
 
         ColumnLayout {
             id: content
@@ -142,6 +148,7 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 2
                     Text {
+                        textFormat: Text.PlainText
                         objectName: "modernQuickEntryTitle"
                         Layout.fillWidth: true
                         text: kpxc.entryTitle
@@ -152,7 +159,7 @@ Rectangle {
                     Row {
                         spacing: 5
                         ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 12; color: panel.pal.textSecondary }
-                        Text { text: kpxc.entryGroup; font: theme.captionFont; color: panel.pal.textSecondary }
+                        Text { textFormat: Text.PlainText; text: kpxc.entryGroup; font: theme.captionFont; color: panel.pal.textSecondary }
                     }
                 }
                 TextButton {
@@ -172,6 +179,7 @@ Rectangle {
                 color: panel.pal.warningSurface
                 implicitHeight: warningText.implicitHeight + 20
                 Text {
+                    textFormat: Text.PlainText
                     id: warningText
                     anchors.verticalCenter: parent.verticalCenter
                     x: 14
@@ -188,6 +196,8 @@ Rectangle {
                 DetailField {
                     label: qsTr("Username")
                     visible: kpxc.entryUsername.length > 0
+                    interactive: true
+                    onActivated: kpxc.copyUsername()
                     ValueText { text: kpxc.entryUsername }
                     actions: [
                         IconButton { iconName: "copy"; text: qsTr("Copy username"); pal: panel.pal; onClicked: kpxc.copyUsername() }
@@ -196,6 +206,7 @@ Rectangle {
                 DetailField {
                     label: qsTr("Password")
                     visible: kpxc.entryHasPassword
+                    // Not a click-to-copy row: a secret reaches the clipboard only through its copy button
                     SecretText {
                         id: password
                         objectName: "modernQuickPassword"
@@ -219,6 +230,8 @@ Rectangle {
                 DetailField {
                     label: qsTr("Website")
                     visible: kpxc.entryUrl.length > 0
+                    interactive: true
+                    onActivated: kpxc.copyUrl()
                     ValueText { text: kpxc.entryUrl; color: panel.pal.accent }
                     actions: [
                         IconButton { iconName: "external"; text: qsTr("Open URL"); pal: panel.pal; onClicked: kpxc.openUrl() },
@@ -230,22 +243,37 @@ Rectangle {
                     visible: kpxc.entryHasTotp
                     divider: false
                     Row {
-                        spacing: 8
+                        spacing: 10
                         width: parent.width
+                        // The code is the thing to read here: larger digits, then the time left
                         SecretText {
                             objectName: "modernQuickTotp"
-                            width: 110
+                            width: 132
                             anchors.verticalCenter: parent.verticalCenter
                             bridge: kpxc
                             kind: SecretText.Totp
                             revealed: kpxc.totpVisible
-                            font: theme.monoFont
-                            color: panel.pal.cardText
+                            font.family: theme.monoFont.family
+                            font.pixelSize: 20
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1
+                            color: totpRing.remaining <= 5 ? panel.pal.warning : panel.pal.cardText
+                            Behavior on color { ColorAnimation { duration: 200 } }
                         }
                         TotpRing {
+                            id: totpRing
                             anchors.verticalCenter: parent.verticalCenter
+                            width: 18
+                            height: 18
                             period: kpxc.totpPeriod
                             pal: panel.pal
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("%1 s").arg(Math.ceil(totpRing.remaining))
+                            font: theme.captionFont
+                            color: totpRing.remaining <= 5 ? panel.pal.warning : panel.pal.textTertiary
                         }
                     }
                     actions: [
@@ -287,19 +315,35 @@ Rectangle {
                 }
             }
 
-            // Metadata
-            Text {
+            // Metadata: small labelled facts instead of one run-on line
+            Flow {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font: theme.captionFont
-                color: panel.pal.textTertiary
-                text: {
-                    const parts = [qsTr("Modified %1").arg(kpxc.entryModified)]
-                    if (kpxc.entryExpiry.length > 0 && !kpxc.entryExpired)
-                        parts.push(qsTr("Expires %1").arg(kpxc.entryExpiry))
-                    if (kpxc.entryAttachmentCount > 0)
-                        parts.push(qsTr("%n attachment(s)", "", kpxc.entryAttachmentCount))
-                    return parts.join("  ·  ")
+                Layout.topMargin: 2
+                spacing: 16
+                component Fact: Row {
+                    property string iconName
+                    property alias text: factText.text
+                    property color ink: panel.pal.textTertiary
+                    spacing: 5
+                    ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: parent.iconName; size: 12; color: parent.ink }
+                    Text {
+                        id: factText
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        font: theme.captionFont
+                        color: parent.ink
+                    }
+                }
+                Fact { iconName: "clock"; text: qsTr("Modified %1").arg(kpxc.entryModified) }
+                Fact {
+                    visible: kpxc.entryExpiry.length > 0 && !kpxc.entryExpired
+                    iconName: "calendar"
+                    text: qsTr("Expires %1").arg(kpxc.entryExpiry)
+                }
+                Fact {
+                    visible: kpxc.entryAttachmentCount > 0
+                    iconName: "paperclip"
+                    text: qsTr("%n attachment(s)", "", kpxc.entryAttachmentCount)
                 }
             }
         }

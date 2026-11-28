@@ -16,9 +16,11 @@
  */
 
 #include "QuickThemeEditor.h"
+#include "QuickSession.h"
 
 #include <QAction>
 #include <QColorDialog>
+#include <QTimer>
 
 #include "QuickDatabaseView.h"
 #include "QuickTheme.h"
@@ -26,13 +28,16 @@
 #include "gui-modernui/theme/Appearance.h"
 #include "gui-modernui/theme/Theme.h"
 #include "gui-modernui/theme/ThemeFiles.h"
-#include "gui-modernui/views/AppearanceDialog.h"
 #include "gui/Application.h"
+#include "gui/osutils/OSUtils.h"
 
 namespace ModernUI
 {
     namespace
     {
+        // Time for the scene to put a frame in the new theme on screen before the application restyles itself
+        constexpr int ThemeSwitchDelayMs = 60;
+
         const QHash<QString, ColorRole> AreaRoles = {{QStringLiteral("topbar"), ColorRole::TopBar},
                                                      {QStringLiteral("sidebar"), ColorRole::Sidebar},
                                                      {QStringLiteral("list"), ColorRole::List},
@@ -99,7 +104,8 @@ namespace ModernUI
 
     bool QuickThemeEditor::appIsDark() const
     {
-        return kpxcApp && kpxcApp->isDarkTheme();
+        // Follows a light/dark choice that is still being applied (see setMode)
+        return Theme::current().isDark();
     }
 
     QVariantList QuickThemeEditor::accentPresets() const
@@ -239,6 +245,9 @@ namespace ModernUI
 
     QString QuickThemeEditor::mode() const
     {
+        if (!m_pendingMode.isEmpty()) {
+            return m_pendingMode;
+        }
         const auto theme = config()->get(Config::GUI_ApplicationTheme).toString();
         return theme == QLatin1String("light") || theme == QLatin1String("dark") ? theme : QStringLiteral("auto");
     }
@@ -356,52 +365,70 @@ namespace ModernUI
         if (!actions.contains(theme) || mode() == theme) {
             return;
         }
-        auto window = m_host ? m_host->window() : nullptr;
-        auto action = window ? window->findChild<QAction*>(actions.value(theme)) : nullptr;
-        if (action) {
-            action->trigger();
-        } else if (kpxcApp) {
-            config()->set(Config::GUI_ApplicationTheme, theme);
-            kpxcApp->applyTheme();
-        }
+        // Application::applyTheme() restyles every widget of the application, the Classic ones behind this
+        // interface included, and blocks for the better part of a second. Paint the Qt Quick scene in the new
+        // theme first and run that call once the frame is on screen, so the click answers at once.
+        m_pendingMode = theme;
+        const bool dark = theme == QLatin1String("auto") ? osUtils->isDarkMode() : theme == QLatin1String("dark");
+        Theme::setPreviewDark(dark);
         QuickDatabaseView::refreshTheme();
         emit changed();
+        QTimer::singleShot(ThemeSwitchDelayMs, this, [this, theme] {
+            if (m_pendingMode != theme) {
+                // Another choice was made meanwhile; its own timer applies it
+                return;
+            }
+            auto window = m_host ? m_host->window() : nullptr;
+            auto action = window ? window->findChild<QAction*>(actions.value(theme)) : nullptr;
+            if (action) {
+                action->trigger();
+            } else if (kpxcApp) {
+                config()->set(Config::GUI_ApplicationTheme, theme);
+                kpxcApp->applyTheme();
+            }
+            m_pendingMode.clear();
+            Theme::setPreviewDark(std::nullopt);
+            QuickDatabaseView::refreshTheme();
+            emit changed();
+        });
     }
 
     QColor QuickThemeEditor::pickColor(const QColor& initial, const QString& title)
     {
-        return QColorDialog::getColor(initial, m_host, title);
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
+        const auto color = QColorDialog::getColor(initial, m_host, title);
+        return call.abandoned() ? QColor() : color;
     }
 
     void QuickThemeEditor::importTheme()
     {
+        // Closed while the dialog below was open (lock, another page): stop there
+        SessionCall call(this);
         QString name;
-        if (ThemeFiles::importWithDialog(m_host, &name)) {
-            if (!name.isEmpty()) {
-                setThemeName(name);
-            }
-            setMessage(tr("Theme \"%1\" imported.").arg(name.isEmpty() ? tr("Untitled") : name));
+        const bool imported = ThemeFiles::importWithDialog(m_host, &name);
+        if (call.abandoned() || !imported) {
+            return;
         }
+        if (!name.isEmpty()) {
+            setThemeName(name);
+        }
+        setMessage(tr("Theme \"%1\" imported.").arg(name.isEmpty() ? tr("Untitled") : name));
     }
 
     void QuickThemeEditor::exportTheme()
     {
-        if (ThemeFiles::exportWithDialog(m_host, m_themeName)) {
+        SessionCall call(this);
+        const bool exported = ThemeFiles::exportWithDialog(m_host, m_themeName);
+        if (!call.abandoned() && exported) {
             setMessage(tr("Theme exported."));
         }
     }
 
     void QuickThemeEditor::resetToDefaults()
     {
-        auto defaults = Appearance::defaults();
-        defaults.customStyleSheet = Appearance::current().customStyleSheet;
-        defaults.save();
+        Appearance::defaults().save();
         setMessage({});
-    }
-
-    void QuickThemeEditor::openAdvanced()
-    {
-        AppearanceDialog::open(m_host);
     }
 
     void QuickThemeEditor::close()

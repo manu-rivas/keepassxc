@@ -103,11 +103,12 @@ Rectangle {
             RowLayout {
                 spacing: 10
                 ModernIcon { name: card.iconName; size: 16; color: view.pal.accent }
-                Text { text: card.title; font: theme.bodyStrongFont; color: view.pal.cardText }
+                Text { textFormat: Text.PlainText; text: card.title; font: theme.bodyStrongFont; color: view.pal.cardText }
             }
         }
     }
     component Caption: Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         font: theme.captionFont
         color: view.pal.cardTextSecondary
@@ -119,7 +120,7 @@ Rectangle {
         default property alias field: fieldBox.data
         Layout.fillWidth: true
         spacing: 4
-        Text { text: fieldRoot.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
+        Text { textFormat: Text.PlainText; text: fieldRoot.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
         Rectangle {
             id: fieldBox
             Layout.fillWidth: true
@@ -137,7 +138,7 @@ Rectangle {
         default property alias extra: extraRow.data
         Layout.fillWidth: true
         spacing: 12
-        Text { id: switchLabel; Layout.fillWidth: true; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
+        Text { textFormat: Text.PlainText; id: switchLabel; Layout.fillWidth: true; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
         RowLayout { id: extraRow; spacing: 8 }
         Toggle { id: switchControl; pal: view.pal; text: switchLabel.text }
     }
@@ -162,6 +163,7 @@ Rectangle {
                 onClicked: kpxc.closePage()
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Database Settings")
@@ -283,7 +285,7 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Text { Layout.fillWidth: true; text: qsTr("Color"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Color"); font: theme.bodyFont; color: view.pal.cardText }
                     Rectangle {
                         objectName: "modernQuickDatabaseSettingsPublicColor"
                         width: 34
@@ -293,6 +295,7 @@ Rectangle {
                         border.width: 1
                         border.color: view.pal.border
                         Text {
+                            textFormat: Text.PlainText
                             anchors.centerIn: parent
                             visible: view.publicColor.length === 0
                             text: "–"
@@ -315,7 +318,7 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Text { Layout.fillWidth: true; text: qsTr("Icon"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Icon"); font: theme.bodyFont; color: view.pal.cardText }
                     Image {
                         visible: view.publicIcon >= 0
                         Layout.preferredWidth: 24

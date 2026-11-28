@@ -101,7 +101,6 @@ namespace ModernUI
         Q_INVOKABLE void importTheme();
         Q_INVOKABLE void exportTheme();
         Q_INVOKABLE void resetToDefaults();
-        Q_INVOKABLE void openAdvanced();
         Q_INVOKABLE void close();
 
     signals:
@@ -116,6 +115,8 @@ namespace ModernUI
         template <typename F> void update(F&& change);
 
         QPointer<QWidget> m_host;
+        // A light/dark choice already shown by the scene and not yet applied to the application
+        QString m_pendingMode;
         QString m_themeName;
         QString m_message;
     };

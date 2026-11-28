@@ -41,7 +41,7 @@ Rectangle {
         enabled: info.enabled
         opacity: enabled ? 1 : 0.4
         text: info.text
-        ToolTip.visible: false
+        tipEnabled: false
         onHoveredChanged: {
             if (hovered) {
                 const p = mapToItem(bar, width / 2, height + 6)
@@ -106,6 +106,7 @@ Rectangle {
                         color: tab.current ? bar.pal.accent : bar.pal.textSecondary
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, 130)
                         text: tab.modelData.title
@@ -123,7 +124,7 @@ Rectangle {
                         pal: bar.pal
                         opacity: tab.hovered || tab.current ? 1 : 0
                         text: qsTr("Close %1").arg(tab.modelData.title)
-                        ToolTip.visible: false
+                        tipEnabled: false
                         onClicked: chrome.closeTab(tab.index)
                     }
                 }
@@ -155,7 +156,7 @@ Rectangle {
                 pal: bar.pal
                 enabled: chrome.searchEnabled
                 text: qsTr("Search options")
-                ToolTip.visible: false
+                tipEnabled: false
                 onClicked: {
                     const p = mapToItem(bar, 0, height + 4)
                     chrome.showSearchOptions(p.x, p.y)
@@ -200,7 +201,7 @@ Rectangle {
                 pal: bar.pal
                 enabled: chrome.searchEnabled
                 text: qsTr("Search help")
-                ToolTip.visible: false
+                tipEnabled: false
                 onClicked: {
                     const p = mapToItem(bar, width - 360, height + 4)
                     chrome.showSearchHelp(p.x, p.y)

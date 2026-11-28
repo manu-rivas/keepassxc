@@ -28,4 +28,8 @@ TextField {
     inputMethodHints: secret ? (Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
                              : Qt.ImhNone
     background: null
+    // Secrets: keystrokes are shielded from other processes while this input has focus (macOS Secure Event
+    // Input), as PasswordWidget does in the Classic UI
+    onActiveFocusChanged: if (secret) inputGuard.protect(input, activeFocus)
+    onSecretChanged: inputGuard.protect(input, secret && activeFocus)
 }

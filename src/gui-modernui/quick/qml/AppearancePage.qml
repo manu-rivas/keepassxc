@@ -48,8 +48,9 @@ Rectangle {
             spacing: 12
             ColumnLayout {
                 spacing: 2
-                Text { text: card.title; font: theme.bodyStrongFont; color: view.pal.cardText }
+                Text { textFormat: Text.PlainText; text: card.title; font: theme.bodyStrongFont; color: view.pal.cardText }
                 Text {
+                    textFormat: Text.PlainText
                     visible: card.subtitle.length > 0
                     Layout.fillWidth: true
                     text: card.subtitle
@@ -71,9 +72,15 @@ Rectangle {
         Accessible.name: text
         Accessible.role: Accessible.RadioButton
         Accessible.checked: selected
-        ToolTip.visible: hovered && text.length > 0
-        ToolTip.delay: 500
-        ToolTip.text: text
+        Loader {
+            anchors.fill: parent
+            active: swatch.hovered && swatch.text.length > 0
+            sourceComponent: PlainToolTip {
+                text: swatch.text
+                delay: 500
+                visible: true
+            }
+        }
         background: Item {
             Rectangle {
                 anchors.fill: parent
@@ -127,6 +134,7 @@ Rectangle {
                 Layout.bottomMargin: 8
                 spacing: 6
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: tile.text
                     font: tile.selected ? theme.bodyStrongFont : theme.bodyFont
@@ -256,6 +264,7 @@ Rectangle {
                 onClicked: view.appearance.resetToDefaults()
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Appearance")
@@ -438,6 +447,7 @@ Rectangle {
                         selected: view.appearance.customAccent
                         text: qsTr("Custom accent…")
                         contentItem: Text {
+                            textFormat: Text.PlainText
                             text: "+"
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -459,7 +469,7 @@ Rectangle {
                     columns: 2
                     rowSpacing: 12
                     columnSpacing: 12
-                    Text { text: qsTr("Density"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Density"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Segmented {
                         objectName: "modernQuickAppearanceDensity"
                         pal: view.pal
@@ -468,7 +478,7 @@ Rectangle {
                                   { value: "spacious", label: qsTr("Spacious") }]
                         onActivated: (v) => view.appearance.setDensity(v)
                     }
-                    Text { text: qsTr("Corners"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Corners"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Segmented {
                         objectName: "modernQuickAppearanceCorners"
                         pal: view.pal
@@ -477,7 +487,7 @@ Rectangle {
                                   { value: "round", label: qsTr("Round") }]
                         onActivated: (v) => view.appearance.setCorners(v)
                     }
-                    Text { text: qsTr("Entry icons"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Entry icons"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Segmented {
                         objectName: "modernQuickAppearanceAvatars"
                         pal: view.pal
@@ -485,7 +495,7 @@ Rectangle {
                         options: [{ value: "initials", label: qsTr("Initials") }, { value: "icons", label: qsTr("Icons") }]
                         onActivated: (v) => view.appearance.setAvatarStyle(v)
                     }
-                    Text { text: qsTr("Username under the title"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Username under the title"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Toggle {
                         objectName: "modernQuickAppearanceSecondaryLine"
                         text: qsTr("Username under the title")
@@ -505,7 +515,7 @@ Rectangle {
                     columns: 2
                     rowSpacing: 12
                     columnSpacing: 12
-                    Text { text: qsTr("Style"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Style"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Segmented {
                         objectName: "modernQuickAppearanceTagStyle"
                         pal: view.pal
@@ -514,7 +524,7 @@ Rectangle {
                                   { value: "outline", label: qsTr("Outline") }]
                         onActivated: (v) => view.appearance.setTagStyle(v)
                     }
-                    Text { text: qsTr("Tags without a color"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
+                    Text { textFormat: Text.PlainText; text: qsTr("Tags without a color"); font: theme.bodyFont; color: view.pal.cardText; Layout.fillWidth: true }
                     Segmented {
                         objectName: "modernQuickAppearanceTagTint"
                         pal: view.pal
@@ -556,7 +566,7 @@ Rectangle {
                     spacing: 12
 
                     // Generator
-                    Text { text: qsTr("Generate from a color"); font: theme.bodyStrongFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; text: qsTr("Generate from a color"); font: theme.bodyStrongFont; color: view.pal.cardText }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
@@ -573,7 +583,7 @@ Rectangle {
                         Swatch {
                             swatchColor: view.tint
                             text: qsTr("Other color…")
-                            contentItem: Text { text: "+"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: view.ink(view.tint, 0.9); font.pixelSize: 16 }
+                            contentItem: Text { textFormat: Text.PlainText; text: "+"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: view.ink(view.tint, 0.9); font.pixelSize: 16 }
                             onClicked: {
                                 const c = view.appearance.pickColor(view.tint, qsTr("Tint"))
                                 if (c.valid) view.tint = c
@@ -583,7 +593,7 @@ Rectangle {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
-                        Text { text: qsTr("Subtle"); font: theme.captionFont; color: view.pal.cardTextSecondary }
+                        Text { textFormat: Text.PlainText; text: qsTr("Subtle"); font: theme.captionFont; color: view.pal.cardTextSecondary }
                         Slider {
                             id: intensitySlider
                             objectName: "modernQuickAppearanceIntensity"
@@ -613,7 +623,7 @@ Rectangle {
                                 border.color: intensitySlider.visualFocus ? view.pal.focusRing : view.tint
                             }
                         }
-                        Text { text: qsTr("Vivid"); font: theme.captionFont; color: view.pal.cardTextSecondary }
+                        Text { textFormat: Text.PlainText; text: qsTr("Vivid"); font: theme.captionFont; color: view.pal.cardTextSecondary }
                         TextButton {
                             objectName: "modernQuickAppearanceGenerate"
                             text: qsTr("Generate")
@@ -628,6 +638,7 @@ Rectangle {
 
                     // Areas
                     Text {
+                        textFormat: Text.PlainText
                         text: view.appearance.editingDark ? qsTr("Areas in dark mode") : qsTr("Areas in light mode")
                         font: theme.bodyStrongFont
                         color: view.pal.cardText
@@ -655,8 +666,9 @@ Rectangle {
                                     anchors.left: chip.right
                                     anchors.leftMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
-                                    Text { text: areaRow.modelData.name; font: theme.bodyFont; color: view.pal.cardText }
+                                    Text { textFormat: Text.PlainText; text: areaRow.modelData.name; font: theme.bodyFont; color: view.pal.cardText }
                                     Text {
+                                        textFormat: Text.PlainText
                                         text: areaRow.modelData.custom ? String(areaRow.modelData.color).toUpperCase() : qsTr("Automatic")
                                         font: theme.captionFont
                                         color: view.pal.cardTextSecondary
@@ -690,7 +702,7 @@ Rectangle {
                     Rectangle { Layout.fillWidth: true; height: 1; color: view.pal.border }
 
                     // Contrast report
-                    Text { text: qsTr("Contrast"); font: theme.bodyStrongFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; text: qsTr("Contrast"); font: theme.bodyStrongFont; color: view.pal.cardText }
                     Column {
                         objectName: "modernQuickAppearanceContrast"
                         Layout.fillWidth: true
@@ -709,9 +721,10 @@ Rectangle {
                                     color: modelData.background
                                     border.width: 1
                                     border.color: Qt.rgba(0, 0, 0, 0.10)
-                                    Text { anchors.centerIn: parent; text: "Aa"; font: theme.captionFont; color: modelData.foreground }
+                                    Text { textFormat: Text.PlainText; anchors.centerIn: parent; text: "Aa"; font: theme.captionFont; color: modelData.foreground }
                                 }
                                 Text {
+                                    textFormat: Text.PlainText
                                     anchors.left: sample.right
                                     anchors.leftMargin: 10
                                     anchors.verticalCenter: parent.verticalCenter
@@ -720,6 +733,7 @@ Rectangle {
                                     color: view.pal.cardText
                                 }
                                 Text {
+                                    textFormat: Text.PlainText
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData.ratio.toFixed(1) + ":1  " + (modelData.pass ? "✓" : "!")
@@ -766,21 +780,12 @@ Rectangle {
                     text: view.appearance.message
                     color: view.pal.success
                 }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    TextButton {
-                        text: qsTr("Custom style sheet…")
-                        iconName: "sliders"
-                        pal: view.pal
-                        onClicked: view.appearance.openAdvanced()
-                    }
-                }
             }
         }
     }
 
     component Caption: Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         font: theme.captionFont
         color: view.pal.cardTextSecondary

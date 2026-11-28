@@ -16,6 +16,7 @@
  */
 
 #include "QuickReports.h"
+#include "QuickSession.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -445,6 +446,8 @@ namespace ModernUI
     // Same confirmation and exporter as ReportsWidgetPasskeys::exportPasskey()
     void QuickReports::exportPasskey(int row)
     {
+        // Closed while one of the dialogs below was open (lock, reload, another page): stop there
+        SessionCall call(this);
 #ifdef KPXC_FEATURE_BROWSER
         auto entry = entryAt(QStringLiteral("passkeys"), row);
         if (!entry || !m_dbWidget) {
@@ -456,6 +459,9 @@ namespace ModernUI
                                               "left unsecured. Are you sure you want to continue?"),
                                            MessageBox::Yes | MessageBox::No,
                                            MessageBox::No);
+        if (call.abandoned()) {
+            return;
+        }
         if (answer != MessageBox::Yes) {
             return;
         }

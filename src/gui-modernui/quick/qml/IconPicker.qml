@@ -47,6 +47,7 @@ ColumnLayout {
     }
 
     Text {
+        textFormat: Text.PlainText
         visible: picker.library && picker.library.customIcons.length > 0
         text: qsTr("Custom icons")
         font: theme.captionFont
@@ -69,6 +70,7 @@ ColumnLayout {
         }
     }
     Text {
+        textFormat: Text.PlainText
         text: qsTr("Standard icons")
         font: theme.captionFont
         color: picker.pal.cardTextSecondary

@@ -41,6 +41,8 @@ Menu {
                 menu.removeMenu(object)
             else
                 menu.removeItem(object)
+            // Created without a parent: nothing else frees them (their texts can name entry fields)
+            object.destroy()
         }
         let widest = 0
         const created = []
@@ -164,6 +166,7 @@ Menu {
                     color: entry.enabled ? entry.pal.textSecondary : entry.pal.textTertiary
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     visible: entry.checked
                     text: "✓"
@@ -172,6 +175,7 @@ Menu {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: entry.text
                 font: theme.bodyFont
@@ -179,6 +183,7 @@ Menu {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 visible: entry.shortcutText.length > 0
                 Layout.rightMargin: 8
                 text: entry.shortcutText
@@ -186,6 +191,7 @@ Menu {
                 color: entry.pal.textTertiary
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !!entry.subMenu
                 Layout.rightMargin: 8
                 text: "›"

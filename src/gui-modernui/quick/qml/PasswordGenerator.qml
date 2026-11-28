@@ -100,6 +100,7 @@ Popup {
             border.color: chip.on ? popup.pal.accent : popup.pal.border
         }
         contentItem: Text {
+            textFormat: Text.PlainText
             id: chipText
             text: chip.text
             horizontalAlignment: Text.AlignHCenter
@@ -151,7 +152,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            Text { Layout.fillWidth: true; text: qsTr("Generate password"); font: theme.titleFont; color: popup.pal.cardText }
+            Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Generate password"); font: theme.titleFont; color: popup.pal.cardText }
             Segmented {
                 objectName: "modernQuickGeneratorType"
                 pal: popup.pal
@@ -215,6 +216,7 @@ Popup {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 id: strength
                 objectName: "modernQuickGeneratorStrength"
                 Layout.fillWidth: true
@@ -235,7 +237,7 @@ Popup {
             spacing: 10
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: qsTr("Length"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Length"); font: theme.bodyFont; color: popup.pal.cardText }
                 Range {
                     objectName: "modernQuickGeneratorLength"
                     from: 1
@@ -262,7 +264,7 @@ Popup {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { Layout.fillWidth: true; text: qsTr("Advanced options"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Advanced options"); font: theme.bodyFont; color: popup.pal.cardText }
                 Toggle { objectName: "modernQuickGeneratorAdvanced"; text: qsTr("Advanced options"); pal: popup.pal; checked: popup.advanced; onToggled: popup.change("advanced", checked) }
             }
             GridLayout {
@@ -271,19 +273,19 @@ Popup {
                 columns: 2
                 columnSpacing: 10
                 rowSpacing: 8
-                Text { text: qsTr("Also choose from"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Also choose from"); font: theme.bodyFont; color: popup.pal.cardText }
                 Field {
                     Layout.fillWidth: true
                     PlainInput { anchors.fill: parent; pal: popup.pal; font: theme.monoFont; text: popup.additional; Accessible.name: qsTr("Additional characters"); onTextEdited: popup.change("additional", text) }
                 }
-                Text { text: qsTr("Do not include"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Do not include"); font: theme.bodyFont; color: popup.pal.cardText }
                 Field {
                     Layout.fillWidth: true
                     PlainInput { anchors.fill: parent; pal: popup.pal; font: theme.monoFont; text: popup.excluded; Accessible.name: qsTr("Excluded characters"); onTextEdited: popup.change("excluded", text) }
                 }
-                Text { Layout.columnSpan: 1; text: qsTr("Exclude look-alike characters"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; Layout.columnSpan: 1; text: qsTr("Exclude look-alike characters"); font: theme.bodyFont; color: popup.pal.cardText }
                 Toggle { Layout.alignment: Qt.AlignRight; text: qsTr("Exclude look-alike characters"); pal: popup.pal; checked: popup.excludeAlike; onToggled: popup.change("excludeAlike", checked) }
-                Text { text: qsTr("Pick characters from every group"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Pick characters from every group"); font: theme.bodyFont; color: popup.pal.cardText }
                 Toggle { Layout.alignment: Qt.AlignRight; text: qsTr("Pick characters from every group"); pal: popup.pal; checked: popup.ensureEvery; onToggled: popup.change("ensureEvery", checked) }
             }
         }
@@ -295,7 +297,7 @@ Popup {
             spacing: 10
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: qsTr("Words"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Words"); font: theme.bodyFont; color: popup.pal.cardText }
                 Range {
                     objectName: "modernQuickGeneratorWords"
                     from: 1
@@ -308,7 +310,7 @@ Popup {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: qsTr("Separator"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Separator"); font: theme.bodyFont; color: popup.pal.cardText }
                 Field {
                     Layout.preferredWidth: 70
                     PlainInput { anchors.fill: parent; pal: popup.pal; font: theme.monoFont; text: popup.separator; Accessible.name: qsTr("Word separator"); onTextEdited: popup.change("separator", text) }
@@ -323,7 +325,7 @@ Popup {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: qsTr("Word list"); font: theme.bodyFont; color: popup.pal.cardText }
+                Text { textFormat: Text.PlainText; text: qsTr("Word list"); font: theme.bodyFont; color: popup.pal.cardText }
                 Dropdown {
                     id: wordListBox
                     Layout.fillWidth: true
@@ -335,6 +337,7 @@ Popup {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: popup.result.wordListValid === false
                 text: qsTr("The selected word list has too few words.")
                 font: theme.captionFont

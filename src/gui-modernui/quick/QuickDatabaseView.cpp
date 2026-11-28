@@ -20,6 +20,10 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QQmlAbstractUrlInterceptor>
+#include <QQmlNetworkAccessManagerFactory>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -33,9 +37,11 @@
 #include "QuickGroupEditor.h"
 #include "QuickIconLibrary.h"
 #include "QuickImageProvider.h"
+#include "QuickInputGuard.h"
 #include "QuickPasswordGenerator.h"
 #include "QuickTheme.h"
 #include "SecretText.h"
+#include "gui/DatabaseWidget.h"
 
 // Q_INIT_RESOURCE must be used from the global namespace; resources in static libraries are not
 // registered automatically.
@@ -50,6 +56,90 @@ namespace ModernUI
     {
         QPointer<QQmlEngine> s_engine;
         QPointer<QuickTheme> s_theme;
+        QAtomicInt s_blockedRequests;
+
+        // The Qt Quick scene never reaches the network. Database content is shown as plain text, so nothing
+        // should ask for a remote resource; if something ever does (a rich text <img>, an Image source), the
+        // request is answered here with an error instead of leaving the process.
+        class BlockedReply : public QNetworkReply
+        {
+        public:
+            BlockedReply(QNetworkAccessManager::Operation operation, const QNetworkRequest& request, QObject* parent)
+                : QNetworkReply(parent)
+            {
+                setOperation(operation);
+                setRequest(request);
+                setUrl(request.url());
+                setError(QNetworkReply::ConnectionRefusedError, QStringLiteral("Network access is disabled"));
+                setFinished(true);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this] {
+                        emit errorOccurred(QNetworkReply::ConnectionRefusedError);
+                        emit finished();
+                    },
+                    Qt::QueuedConnection);
+            }
+
+            void abort() override
+            {
+            }
+
+            qint64 bytesAvailable() const override
+            {
+                return 0;
+            }
+
+        protected:
+            qint64 readData(char*, qint64) override
+            {
+                return -1;
+            }
+        };
+
+        class BlockedNetworkAccessManager : public QNetworkAccessManager
+        {
+        public:
+            using QNetworkAccessManager::QNetworkAccessManager;
+
+        protected:
+            QNetworkReply* createRequest(Operation operation, const QNetworkRequest& request, QIODevice*) override
+            {
+                s_blockedRequests.ref();
+                return new BlockedReply(operation, request, this);
+            }
+        };
+
+        class BlockedNetworkFactory : public QQmlNetworkAccessManagerFactory
+        {
+        public:
+            QNetworkAccessManager* create(QObject* parent) override
+            {
+                return new BlockedNetworkAccessManager(parent);
+            }
+        };
+
+        // Resources named by the scene (image sources, fonts...) only come from the compiled-in resources and
+        // the in-process image provider. QML modules and their files keep loading from Qt's own import paths.
+        class LocalUrlInterceptor : public QQmlAbstractUrlInterceptor
+        {
+        public:
+            QUrl intercept(const QUrl& url, DataType type) override
+            {
+                if (type != UrlString || url.isEmpty() || url.isRelative()) {
+                    return url;
+                }
+                const auto scheme = url.scheme();
+                if (scheme == QLatin1String("qrc") || scheme == QLatin1String("image")) {
+                    return url;
+                }
+                s_blockedRequests.ref();
+                return {};
+            }
+        };
+
+        BlockedNetworkFactory s_networkFactory;
+        LocalUrlInterceptor s_urlInterceptor;
 
         void registerTypes()
         {
@@ -91,9 +181,12 @@ namespace ModernUI
             // Lives as long as the application; offline only (QML and images come from resources and the
             // in-process image provider).
             s_engine = new QQmlEngine(QCoreApplication::instance());
+            s_engine->setNetworkAccessManagerFactory(&s_networkFactory);
+            s_engine->addUrlInterceptor(&s_urlInterceptor);
             s_engine->addImageProvider(QStringLiteral("modern"), new QuickImageProvider());
             s_theme = new QuickTheme(s_engine);
             s_engine->rootContext()->setContextProperty(QStringLiteral("theme"), s_theme);
+            s_engine->rootContext()->setContextProperty(QStringLiteral("inputGuard"), new QuickInputGuard(s_engine));
         }
         return s_engine;
     }
@@ -127,6 +220,21 @@ namespace ModernUI
         delete engine; // also deletes the theme object and the image provider
     }
 
+    int QuickDatabaseView::blockedRequests()
+    {
+        return s_blockedRequests.loadRelaxed();
+    }
+
+    void QuickDatabaseView::releaseMemory()
+    {
+        // After a lock: drop what the scene no longer shows (JavaScript strings of the closed database,
+        // unused components) instead of waiting for the next collection.
+        if (s_engine) {
+            s_engine->collectGarbage();
+            s_engine->trimComponentCache();
+        }
+    }
+
     void QuickDatabaseView::refreshTheme()
     {
         if (s_theme) {
@@ -148,6 +256,21 @@ namespace ModernUI
         setObjectName(QStringLiteral("modernQuickView"));
         acquireEngine();
         m_bridge = new QuickBridge(dbWidget, groupView, tagView, entryView, m_imageKey, this);
+        // Queued: the scene has dropped its bindings to the locked database by then
+        connect(
+            dbWidget,
+            &DatabaseWidget::databaseLocked,
+            this,
+            [this] {
+                releaseMemory();
+                if (m_quick && m_quick->quickWindow()) {
+                    m_quick->quickWindow()->releaseResources();
+                    // The widget keeps the last frame it drew, and it is hidden now, so nothing would
+                    // redraw it: render the locked scene over a frame that may show a revealed secret
+                    m_quick->grabFramebuffer();
+                }
+            },
+            Qt::QueuedConnection);
 
         auto layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);

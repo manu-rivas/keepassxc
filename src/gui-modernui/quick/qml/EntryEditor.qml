@@ -9,8 +9,10 @@ import QtQuick.Layouts
 // Entry editor in the details column, in the style of 1Password / Proton Pass: a large title, grouped cards
 // of labeled rows, generator and strength meter on the password, custom fields added in place.
 //
-// Secrets (password, protected field values) only live in their PlainInput: QuickEntryEditor fills them and
-// reads them back in C++ (fillPassword/fillField/save). They are never copied into other properties.
+// Secrets (password, one-time password secret, protected field values) only live in their inputs:
+// QuickEntryEditor fills them and reads them back in C++ (fillPassword/revealField/save). Rule for this file:
+// the text of a secret input is never read, bound or copied here; pass the input item to the session instead.
+// A protected field value is in its input only while revealed (see fieldRow.concealed).
 Rectangle {
     id: view
     objectName: "modernQuickEditor"
@@ -30,14 +32,24 @@ Rectangle {
     property var sshInfo: ({})
     color: pal.background
 
+    // Identifies a custom field row towards the editor session (see QuickEntryEditor::revealField)
+    property int nextFieldToken: 1
+
     function markEdited() { editor.modified = true }
+
+    // The database is about to lock or reload and the user chose to keep these changes
+    Connections {
+        target: view.editor
+        function onCommitRequested() { view.save() }
+    }
 
     function form() {
         const fields = []
         for (let i = 0; i < fieldRepeater.count; ++i) {
             const row = fieldRepeater.itemAt(i)
             if (row)
-                fields.push({ name: row.fieldName, protected: row.isProtected, input: row.valueInput })
+                fields.push({ name: row.fieldName, protected: row.isProtected, input: row.valueInput,
+                              source: row.source, token: row.token, concealed: row.concealed })
         }
         return {
             title: titleInput.text,
@@ -59,8 +71,7 @@ Rectangle {
             excludeFromReports: excludeToggle.checked,
             foregroundColor: fgColor,
             backgroundColor: bgColor,
-            totp: { changed: totpChanged, input: totpSecret, type: totpType.value, digits: totpDigits.value,
-                    step: totpStep.value, algorithm: parseInt(totpAlgorithm.value) },
+            totp: totpForm(),
             ssh: sshForm()
         }
     }
@@ -91,6 +102,21 @@ Rectangle {
     }
     function refreshSshKey(decrypt) {
         sshInfo = editor.sshKeyInfo(sshForm(), usernameRow.input.text, passwordRow.input, decrypt)
+    }
+    function totpForm() {
+        return { changed: totpChanged, input: totpSecret, type: totpType.value, digits: totpDigits.value,
+                 step: totpStep.value, algorithm: parseInt(totpAlgorithm.value) }
+    }
+    // The code the secret typed so far produces, shown on request and refreshed every second
+    property bool totpTesting: false
+    property var totpTest: ({})
+    function refreshTotpTest() { totpTest = totpEditing && totpTesting ? editor.totpPreview(totpForm()) : ({}) }
+    onTotpEditingChanged: if (!totpEditing) { totpTesting = false; totpTest = ({}) }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: view.totpEditing && view.totpTesting
+        onTriggered: view.refreshTotpTest()
     }
     function loadTotp() {
         totpType.value = editor.totpType
@@ -126,7 +152,7 @@ Rectangle {
     function save() { return editor.save(form()) }
     function updateQuality() { quality = editor.passwordQuality(passwordRow.input) }
     function addField() {
-        fieldModel.append({ name: "", isProtected: false, source: -1 })
+        fieldModel.append({ name: "", isProtected: false, source: -1, token: nextFieldToken++, hasValue: false })
         markEdited()
     }
     function setExpiry(months) {
@@ -148,7 +174,8 @@ Rectangle {
         editor.fillPassword(passwordRow.input)
         const fields = editor.fields
         for (let i = 0; i < fields.length; ++i)
-            fieldModel.append({ name: fields[i].name, isProtected: fields[i].protected, source: i })
+            fieldModel.append({ name: fields[i].name, isProtected: fields[i].protected, source: i,
+                                token: nextFieldToken++, hasValue: fields[i].hasValue === true })
         iconNumber = editor.iconNumber
         iconUuid = editor.iconUuid
         autoTypeToggle.checked = editor.autoTypeEnabled
@@ -202,7 +229,7 @@ Rectangle {
         property alias checked: switchToggle.checked
         signal toggled()
         Layout.fillWidth: true
-        Text { id: switchLabel; Layout.fillWidth: true; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
+        Text { textFormat: Text.PlainText; id: switchLabel; Layout.fillWidth: true; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
         Toggle {
             id: switchToggle
             text: switchLabel.text
@@ -225,7 +252,7 @@ Rectangle {
         property bool mono: false
         Layout.fillWidth: true
         spacing: 12
-        Text { Layout.preferredWidth: 96; Layout.alignment: Qt.AlignTop; text: parent.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
+        Text { textFormat: Text.PlainText; Layout.preferredWidth: 96; Layout.alignment: Qt.AlignTop; text: parent.label; font: theme.captionFont; color: view.pal.cardTextSecondary }
         TextEdit {
             Layout.fillWidth: true
             readOnly: true
@@ -244,7 +271,7 @@ Rectangle {
         property string color
         signal picked(string color)
         Layout.fillWidth: true
-        Text { Layout.fillWidth: true; text: colorRow.label; font: theme.bodyFont; color: view.pal.cardText }
+        Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: colorRow.label; font: theme.bodyFont; color: view.pal.cardText }
         Rectangle {
             width: 22
             height: 22
@@ -252,7 +279,7 @@ Rectangle {
             color: colorRow.color.length > 0 ? colorRow.color : "transparent"
             border.width: 1
             border.color: view.pal.border
-            Text { anchors.centerIn: parent; visible: colorRow.color.length === 0; text: "–"; font: theme.captionFont; color: view.pal.cardTextSecondary }
+            Text { textFormat: Text.PlainText; anchors.centerIn: parent; visible: colorRow.color.length === 0; text: "–"; font: theme.captionFont; color: view.pal.cardTextSecondary }
         }
         TextButton {
             text: qsTr("Choose…")
@@ -311,6 +338,7 @@ Rectangle {
                 onClicked: view.editor.cancel()
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: view.editor.creating ? qsTr("New entry") : qsTr("Edit entry")
@@ -365,6 +393,7 @@ Rectangle {
                 color: view.pal.warningSurface
                 implicitHeight: restoredText.implicitHeight + 18
                 Text {
+                    textFormat: Text.PlainText
                     id: restoredText
                     x: 14
                     width: parent.width - 28
@@ -404,6 +433,7 @@ Rectangle {
                                                          : view.editor.icons.builtinSource(view.iconNumber)
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: {
                             const t = titleInput.text.trim()
@@ -431,6 +461,7 @@ Rectangle {
                         spacing: 5
                         ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 12; color: view.pal.textSecondary }
                         Text {
+                            textFormat: Text.PlainText
                             text: view.editor.groupName
                             font: theme.captionFont
                             color: view.pal.textSecondary
@@ -447,6 +478,7 @@ Rectangle {
                 color: view.pal.errorSurface
                 implicitHeight: errorText.implicitHeight + 18
                 Text {
+                    textFormat: Text.PlainText
                     id: errorText
                     objectName: "modernQuickEditorError"
                     anchors.verticalCenter: parent.verticalCenter
@@ -516,6 +548,7 @@ Rectangle {
                                 }
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 id: strengthLabel
                                 objectName: "modernQuickEditorStrength"
                                 anchors.verticalCenter: parent.verticalCenter
@@ -555,19 +588,42 @@ Rectangle {
                         required property string name
                         required property bool isProtected
                         required property int source
+                        required property int token
+                        required property bool hasValue
                         readonly property string fieldName: nameInput.text
                         readonly property alias valueInput: valueInput
                         property bool revealed: false
+                        // A protected value is in its input only while revealed. Hidden, it stays in C++ and the
+                        // input is empty: nothing to read for accessibility clients or other QML.
+                        readonly property bool concealed: isProtected && !revealed
+                        property bool anyValue: hasValue
+                        property bool ready: false
+                        property bool syncing: false
+                        onConcealedChanged: {
+                            if (!ready)
+                                return
+                            syncing = true
+                            if (concealed) {
+                                anyValue = valueInput.length > 0
+                                view.editor.concealField(token, valueInput)
+                            } else {
+                                view.editor.revealField(source, token, valueInput)
+                            }
+                            syncing = false
+                        }
 
                         Layout.fillWidth: true
                         implicitHeight: Math.max(64, fieldColumn.implicitHeight + 22)
 
                         Component.onCompleted: {
                             nameInput.text = name
-                            if (source >= 0)
+                            if (source >= 0 && !isProtected)
                                 view.editor.fillField(source, valueInput)
-                            else
-                                nameInput.forceActiveFocus() // a field just added with "Add field"
+                            else if (source < 0)
+                                // A field just added with "Add field". Not right here: the row has no size
+                                // yet, and an input focused at width 0 does not draw its caret until typed in
+                                Qt.callLater(nameInput.forceActiveFocus)
+                            ready = true
                         }
 
                         ModernIcon {
@@ -597,12 +653,13 @@ Rectangle {
                                 onTextEdited: view.markEdited()
                             }
                             // Multi-line, as upstream's attribute editor (QPlainTextEdit): Return adds a line.
-                            // A protected value stays in this input while hidden but can only be edited once
-                            // revealed, as in EditEntryWidget; the mask below never contains the value.
+                            // A protected value is loaded into this input when it is revealed and taken out
+                            // again when it is hidden (fieldRow.concealed), as EditEntryWidget does with its
+                            // "[PROTECTED]" placeholder; the mask below never contains the value.
                             TextArea {
                                 id: valueInput
                                 objectName: "modernQuickFieldValue"
-                                readonly property bool masked: fieldRow.isProtected && !fieldRow.revealed
+                                readonly property bool masked: fieldRow.concealed
                                 width: parent.width
                                 visible: !masked
                                 padding: 0
@@ -623,17 +680,26 @@ Rectangle {
                                                   : Qt.ImhNone
                                 background: null
                                 Accessible.name: nameInput.text.length > 0 ? nameInput.text : qsTr("Field value")
-                                onTextChanged: if (activeFocus) view.markEdited()
+                                onTextChanged: if (activeFocus && !fieldRow.syncing) view.markEdited()
+                                onActiveFocusChanged: if (fieldRow.isProtected) inputGuard.protect(valueInput, activeFocus)
+                                // "Protect value" switched with the field focused: follow it at once
+                                Connections {
+                                    target: fieldRow
+                                    function onIsProtectedChanged() {
+                                        inputGuard.protect(valueInput, fieldRow.isProtected && valueInput.activeFocus)
+                                    }
+                                }
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 objectName: "modernQuickFieldMask"
                                 visible: valueInput.masked
                                 width: parent.width
                                 topPadding: 2
                                 bottomPadding: 2
-                                text: valueInput.length > 0 ? "••••••••" : qsTr("Show the value to edit it")
+                                text: fieldRow.anyValue ? "••••••••" : qsTr("Show the value to edit it")
                                 font: theme.bodyFont
-                                color: valueInput.length > 0 ? view.pal.cardText : view.pal.textTertiary
+                                color: fieldRow.anyValue ? view.pal.cardText : view.pal.textTertiary
                                 Accessible.role: Accessible.StaticText
                                 Accessible.name: qsTr("Hidden value")
                                 TapHandler { onDoubleTapped: fieldRow.revealed = true }
@@ -704,6 +770,7 @@ Rectangle {
                         spacing: 14
                         ModernIcon { anchors.verticalCenter: parent.verticalCenter; name: "plus"; size: 18; color: view.pal.accent }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             text: addFieldButton.text
                             font: theme.bodyStrongFont
@@ -734,6 +801,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 4
                         Text {
+                            textFormat: Text.PlainText
                             text: qsTr("Notes")
                             font: theme.captionFont
                             color: notesInput.activeFocus ? view.pal.accent : view.pal.textSecondary
@@ -773,7 +841,7 @@ Rectangle {
                         anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
-                        Text { text: qsTr("Tags"); font: theme.captionFont; color: view.pal.textSecondary }
+                        Text { textFormat: Text.PlainText; text: qsTr("Tags"); font: theme.captionFont; color: view.pal.textSecondary }
                         TagEditor {
                             id: tagEditor
                             width: parent.width
@@ -802,6 +870,7 @@ Rectangle {
                         RowLayout {
                             width: parent.width
                             Text {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: qsTr("Expires")
                                 font: theme.bodyFont
@@ -844,6 +913,7 @@ Rectangle {
                                     border.color: view.pal.border
                                     HoverHandler { id: presetHover }
                                     Text {
+                                        textFormat: Text.PlainText
                                         id: presetText
                                         anchors.centerIn: parent
                                         text: modelData.label
@@ -901,6 +971,7 @@ Rectangle {
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             Text {
+                                textFormat: Text.PlainText
                                 visible: !attachmentRow.renaming
                                 width: parent.width
                                 text: attachmentRow.modelData.name
@@ -921,6 +992,7 @@ Rectangle {
                                 Keys.onEscapePressed: attachmentRow.renaming = false
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 text: attachmentRow.modelData.size
                                 font: theme.captionFont
                                 color: view.pal.cardTextSecondary
@@ -965,14 +1037,14 @@ Rectangle {
                          : assocModel.count > 0 ? qsTr("On · %n window(s)", "", assocModel.count) : qsTr("On")
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { Layout.fillWidth: true; text: qsTr("Enable Auto-Type for this entry"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Enable Auto-Type for this entry"); font: theme.bodyFont; color: view.pal.cardText }
                     Toggle { id: autoTypeToggle; objectName: "modernQuickEditorAutoTypeEnabled"; text: qsTr("Enable Auto-Type for this entry"); pal: view.pal; checked: true; onToggled: view.markEdited() }
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     enabled: autoTypeToggle.checked
                     opacity: enabled ? 1 : 0.5
-                    Text { Layout.fillWidth: true; text: qsTr("Use a custom sequence"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("Use a custom sequence"); font: theme.bodyFont; color: view.pal.cardText }
                     Toggle { id: customSequenceToggle; objectName: "modernQuickEditorCustomSequence"; text: qsTr("Use a custom sequence"); pal: view.pal; onToggled: view.markEdited() }
                 }
                 Rectangle {
@@ -998,6 +1070,7 @@ Rectangle {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     visible: autoTypeToggle.checked
                     text: qsTr("Window associations")
                     font: theme.captionFont
@@ -1076,6 +1149,7 @@ Rectangle {
                 iconName: "globe"
                 title: qsTr("Browser Integration")
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: view.editor.browserOverridden
                     wrapMode: Text.WordWrap
@@ -1094,7 +1168,7 @@ Rectangle {
                         Layout.fillWidth: true
                         enabled: modelData.enabled
                         opacity: enabled ? 1 : 0.55
-                        Text { Layout.fillWidth: true; text: modelData.label; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
+                        Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData.label; font: theme.bodyFont; color: view.pal.cardText; wrapMode: Text.WordWrap }
                         Toggle {
                             id: browserToggle
                             text: modelData.label
@@ -1127,8 +1201,9 @@ Rectangle {
                             anchors.right: historyActions.left
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { width: parent.width; text: historyRow.modelData.time; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideRight }
+                            Text { textFormat: Text.PlainText; width: parent.width; text: historyRow.modelData.time; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideRight }
                             Text {
+                                textFormat: Text.PlainText
                                 width: parent.width
                                 text: [historyRow.modelData.title, historyRow.modelData.username].filter(t => t.length > 0).join("  ·  ")
                                 font: theme.captionFont
@@ -1166,6 +1241,7 @@ Rectangle {
                          : view.totpEditing ? (view.editor.hasTotp ? qsTr("Editing") : qsTr("New"))
                          : view.editor.hasTotp ? qsTr("Configured") : qsTr("Not set up")
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: view.editor.totpWarning.length > 0 && !view.totpRemoved
                     wrapMode: Text.WordWrap
@@ -1177,6 +1253,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: !view.totpEditing
                     Text {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         text: view.totpRemoved ? qsTr("The one-time password will be removed when you save.")
@@ -1211,7 +1288,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: view.totpEditing
                     spacing: 8
-                    Text { text: qsTr("Secret key (Base32)"); font: theme.captionFont; color: view.pal.cardTextSecondary }
+                    Text { textFormat: Text.PlainText; text: qsTr("Secret key (Base32)"); font: theme.captionFont; color: view.pal.cardTextSecondary }
                     RowLayout {
                         Layout.fillWidth: true
                         BoxInput {
@@ -1251,7 +1328,7 @@ Rectangle {
                         columns: 2
                         columnSpacing: 12
                         rowSpacing: 8
-                        Text { text: qsTr("Algorithm"); font: theme.bodyFont; color: view.pal.cardText }
+                        Text { textFormat: Text.PlainText; text: qsTr("Algorithm"); font: theme.bodyFont; color: view.pal.cardText }
                         Segmented {
                             id: totpAlgorithm
                             objectName: "modernQuickEditorTotpAlgorithm"
@@ -1259,10 +1336,55 @@ Rectangle {
                             options: view.editor.totpAlgorithms
                             onActivated: (v) => { value = v; view.totpChanged = true; view.markEdited() }
                         }
-                        Text { text: qsTr("Time step (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
+                        Text { textFormat: Text.PlainText; text: qsTr("Time step (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
                         NumberBox { id: totpStep; objectName: "modernQuickEditorTotpStep"; pal: view.pal; from: 1; to: 86400; label: qsTr("Time step"); onEdited: { view.totpChanged = true; view.markEdited() } }
-                        Text { text: qsTr("Code size (digits)"); font: theme.bodyFont; color: view.pal.cardText }
+                        Text { textFormat: Text.PlainText; text: qsTr("Code size (digits)"); font: theme.bodyFont; color: view.pal.cardText }
                         NumberBox { id: totpDigits; objectName: "modernQuickEditorTotpDigits"; pal: view.pal; from: 6; to: 10; label: qsTr("Code size"); onEdited: { view.totpChanged = true; view.markEdited() } }
+                    }
+                    // Try the secret before saving: the code it generates right now
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        TextButton {
+                            objectName: "modernQuickEditorTotpTest"
+                            text: view.totpTesting ? qsTr("Hide code") : qsTr("Show code")
+                            iconName: view.totpTesting ? "eye-off" : "clock"
+                            pal: view.pal
+                            onClicked: { view.totpTesting = !view.totpTesting; view.refreshTotpTest() }
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            objectName: "modernQuickEditorTotpCode"
+                            visible: view.totpTesting && view.totpTest.code !== undefined
+                            text: {
+                                const code = view.totpTest.code || ""
+                                const half = Math.ceil(code.length / 2)
+                                return code.length > 5 ? code.slice(0, half) + " " + code.slice(half) : code
+                            }
+                            font.family: theme.monoFont.family
+                            font.pixelSize: 22
+                            font.letterSpacing: 1
+                            color: view.pal.cardText
+                            Accessible.name: qsTr("Current code")
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            visible: view.totpTesting && view.totpTest.code !== undefined
+                            text: qsTr("%1 s").arg(view.totpTest.remaining || 0)
+                            font: theme.captionFont
+                            color: (view.totpTest.remaining || 0) <= 5 ? view.pal.error : view.pal.cardTextSecondary
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            objectName: "modernQuickEditorTotpTestError"
+                            Layout.fillWidth: true
+                            visible: view.totpTesting && view.totpTest.error !== undefined
+                            text: view.totpTest.error || ""
+                            wrapMode: Text.WordWrap
+                            font: theme.captionFont
+                            color: view.pal.cardTextSecondary
+                        }
+                        Item { Layout.fillWidth: true }
                     }
                 }
             }
@@ -1278,6 +1400,7 @@ Rectangle {
                 InfoRow { visible: view.editor.hasPasskey; label: qsTr("Website"); value: view.editor.passkeyRelyingParty }
                 InfoRow { visible: view.editor.hasPasskey; label: qsTr("Username"); value: view.editor.passkeyUsername }
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: !view.editor.hasPasskey
                     wrapMode: Text.WordWrap
@@ -1393,7 +1516,7 @@ Rectangle {
                         y: 12
                         width: parent.width - 24
                         spacing: 8
-                        Text { text: qsTr("New SSH key"); font: theme.bodyStrongFont; color: view.pal.cardText }
+                        Text { textFormat: Text.PlainText; text: qsTr("New SSH key"); font: theme.bodyStrongFont; color: view.pal.cardText }
                         Segmented {
                             pal: view.pal
                             value: sshGenerator.keyType
@@ -1513,6 +1636,7 @@ Rectangle {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: !view.editor.sshAgentRunning
                     wrapMode: Text.WordWrap
@@ -1526,7 +1650,7 @@ Rectangle {
                 SwitchRow { id: sshUseLifetime; objectName: "modernQuickEditorSshUseLifetime"; text: qsTr("Remove key from agent after a while"); onToggled: view.sshEdited() }
                 RowLayout {
                     visible: sshUseLifetime.checked
-                    Text { text: qsTr("Lifetime (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
+                    Text { textFormat: Text.PlainText; text: qsTr("Lifetime (seconds)"); font: theme.bodyFont; color: view.pal.cardText }
                     NumberBox { id: sshLifetime; objectName: "modernQuickEditorSshLifetime"; pal: view.pal; from: 0; to: 999999999; label: qsTr("Key lifetime"); onEdited: view.sshEdited() }
                 }
             }
@@ -1541,6 +1665,7 @@ Rectangle {
                 ColorRow { objectName: "modernQuickEditorForeground"; label: qsTr("Text color"); color: view.fgColor; onPicked: (c) => view.fgColor = c }
                 ColorRow { objectName: "modernQuickEditorBackground"; label: qsTr("Background color"); color: view.bgColor; onPicked: (c) => view.bgColor = c }
                 Text {
+                    textFormat: Text.PlainText
                     visible: !view.editor.creating
                     text: qsTr("Properties")
                     font: theme.captionFont
@@ -1552,6 +1677,7 @@ Rectangle {
                 InfoRow { visible: !view.editor.creating; label: qsTr("Modified"); value: view.editor.lastModified }
                 InfoRow { visible: !view.editor.creating; label: qsTr("Accessed"); value: view.editor.lastAccessed }
                 Text {
+                    textFormat: Text.PlainText
                     visible: view.editor.customData.length > 0
                     text: qsTr("Plugin data")
                     font: theme.captionFont
@@ -1566,8 +1692,8 @@ Rectangle {
                         Layout.fillWidth: true
                         Column {
                             Layout.fillWidth: true
-                            Text { width: parent.width; text: modelData.key; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideMiddle }
-                            Text { width: parent.width; text: modelData.value; font: theme.captionFont; color: view.pal.cardTextSecondary; elide: Text.ElideRight }
+                            Text { textFormat: Text.PlainText; width: parent.width; text: modelData.key; font: theme.bodyFont; color: view.pal.cardText; elide: Text.ElideMiddle }
+                            Text { textFormat: Text.PlainText; width: parent.width; text: modelData.value; font: theme.captionFont; color: view.pal.cardTextSecondary; elide: Text.ElideRight }
                         }
                         RowAction { iconName: "trash"; text: qsTr("Delete %1").arg(modelData.key); onClicked: view.editor.removeCustomData(modelData.key) }
                     }

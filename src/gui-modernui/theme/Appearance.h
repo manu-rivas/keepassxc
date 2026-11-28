@@ -104,7 +104,7 @@ namespace ModernUI
      * User-customizable Modern UI appearance (Settings: Appearance panel).
      *
      * Persisted in the existing Config (GUI/Modern* keys). Only presentation: colors, spacing,
-     * radii, list style and an optional local user style sheet appended to the Modern sheet.
+     * radii and list style. There is no user style sheet.
      */
     class Appearance
     {
@@ -151,18 +151,10 @@ namespace ModernUI
         static ColorMap parseColors(const QString& text);
 
         /**
-         * Loads a user style sheet: local file, at most MaxCustomStyleSheetSize bytes. Declarations that
-         * could weaken password masking (lineedit-password-mask-delay) are removed. Returns an empty
-         * string and sets error on failure.
-         */
-        static QString loadCustomStyleSheet(const QString& path, QString* error = nullptr);
-        static constexpr qint64 MaxCustomStyleSheetSize = 256 * 1024;
-
-        /**
          * Theme files (".kpxctheme"): a JSON snapshot of this appearance (accent, panel colors for light and
          * dark, density, corners, avatar style, secondary line, tag style) plus a display name. Data only: colors must
          * be "#rrggbb", names come from fixed lists, unknown keys are ignored, at most MaxThemeFileSize bytes.
-         * A theme never sets the custom style sheet; the current one is kept. Text contrast is enforced by
+         * Text contrast is enforced by
          * Theme for any panel color, so a theme cannot hide text or warnings.
          */
         QByteArray toThemeFile(const QString& name) const;
@@ -184,7 +176,6 @@ namespace ModernUI
         bool showSecondaryLine = true;
         TagStyle tagStyle = TagStyle::Subtle;
         TagTint tagTint = TagTint::Neutral;
-        QString customStyleSheet;
         ColorMap colorsLight;
         ColorMap colorsDark;
     };
