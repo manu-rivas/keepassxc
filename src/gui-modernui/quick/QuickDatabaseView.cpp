@@ -24,6 +24,9 @@
 #include <QEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -181,9 +184,48 @@ namespace ModernUI
         }
     } // namespace
 
+    namespace
+    {
+        // Linux: Qt Quick draws with OpenGL, which is missing or only emulated on many machines (virtual
+        // machines, remote desktops, old drivers); the scenes then stay black or crawl. Its software renderer
+        // draws these flat scenes well, so it is used when OpenGL is not there or is itself software.
+        // QT_QUICK_BACKEND, when set, decides instead. Before the first scene is created; once.
+        void chooseRenderer()
+        {
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+            static bool chosen = false;
+            if (chosen) {
+                return;
+            }
+            chosen = true;
+            if (qEnvironmentVariableIsSet("QT_QUICK_BACKEND") || qEnvironmentVariableIsSet("QMLSCENE_DEVICE")) {
+                return;
+            }
+            bool software = true;
+#if QT_CONFIG(opengl)
+            QOffscreenSurface surface;
+            surface.create();
+            QOpenGLContext context;
+            if (surface.isValid() && context.create() && context.makeCurrent(&surface)) {
+                const auto text = context.functions()->glGetString(GL_RENDERER);
+                const auto renderer = QByteArray(reinterpret_cast<const char*>(text)).toLower();
+                // Mesa's software rasterizers
+                software = renderer.isEmpty() || renderer.contains("llvmpipe") || renderer.contains("softpipe")
+                           || renderer.contains("swrast") || renderer.contains("software");
+                context.doneCurrent();
+            }
+#endif
+            if (software) {
+                QQuickWindow::setSceneGraphBackend(QStringLiteral("software"));
+            }
+#endif
+        }
+    } // namespace
+
     QQmlEngine* QuickDatabaseView::sharedEngine()
     {
         if (!s_engine) {
+            chooseRenderer();
             registerTypes();
             // Lives as long as the application; offline only (QML and images come from resources and the
             // in-process image provider).

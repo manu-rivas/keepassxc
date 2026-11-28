@@ -42,6 +42,14 @@ Rectangle {
                 pal: sidebar.pal
             }
             IconButton {
+                objectName: "modernQuickMainMenu"
+                visible: chrome.menuButton
+                iconName: "more"
+                text: qsTr("Menu")
+                pal: sidebar.pal
+                onClicked: chrome.showMainMenu()
+            }
+            IconButton {
                 objectName: "modernQuickLock"
                 iconName: "lock"
                 text: qsTr("Lock database")

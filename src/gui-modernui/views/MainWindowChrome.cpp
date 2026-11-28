@@ -166,6 +166,8 @@ namespace ModernUI::MainWindowChrome
             toolBar->setProperty("modernChrome", true);
             new ThemeWatcher(toolBar);
         }
+        // Applying settings lays the menu bar out again: its menus open from the Modern scenes
+        QuickChrome::shared()->foldMenuBar();
         // Settings changes re-apply the user's tool button style; keep the Modern look.
         toolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
         styleToolBar(toolBar);

@@ -25,6 +25,7 @@
 #include <QLayout>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMenuBar>
 #include <QPainter>
 #include <QQuickItem>
 #include <QQuickWidget>
@@ -283,6 +284,7 @@ namespace ModernUI
         toolBar->addWidget(panel);
         s_chrome = chrome;
         chrome->updateBarHeight();
+        chrome->foldMenuBar();
         chrome->setupTitleBar();
     }
 
@@ -368,6 +370,37 @@ namespace ModernUI
             emit titleInsetChanged();
         }
 #endif
+    }
+
+    bool QuickChrome::menuButton() const
+    {
+        auto window = m_toolBar ? m_toolBar->window() : nullptr;
+        auto menuBar = window ? window->findChild<QMenuBar*>() : nullptr;
+        return menuBar && !menuBar->isNativeMenuBar();
+    }
+
+    // With no height the menu bar is still there for the keyboard (Alt and the mnemonics of its menus) and
+    // for the shortcuts of its actions; it only stops taking a strip of the window
+    void QuickChrome::foldMenuBar()
+    {
+        auto window = m_toolBar ? m_toolBar->window() : nullptr;
+        auto menuBar = window ? window->findChild<QMenuBar*>() : nullptr;
+        if (menuBar && !menuBar->isNativeMenuBar() && menuBar->maximumHeight() != 0) {
+            menuBar->setMaximumHeight(0);
+        }
+    }
+
+    void QuickChrome::showMainMenu()
+    {
+        auto window = m_toolBar ? m_toolBar->window() : nullptr;
+        auto menuBar = window ? window->findChild<QMenuBar*>() : nullptr;
+        if (!menuBar || !menuBar->isEnabled()) {
+            return;
+        }
+        // The menu bar's own menus (Database, Entries, Groups...), with their state and shortcuts
+        QMenu menu(window);
+        menu.addActions(menuBar->actions());
+        menu.exec(QCursor::pos());
     }
 
     int QuickChrome::titleInset() const

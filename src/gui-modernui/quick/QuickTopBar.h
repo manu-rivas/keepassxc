@@ -69,6 +69,9 @@ namespace ModernUI
         // A group selected in the sidebar lists the entries of its subgroups too (as databaseTabs, a
         // preference of the Modern UI)
         Q_PROPERTY(bool includeSubgroups READ includeSubgroups WRITE setIncludeSubgroups NOTIFY includeSubgroupsChanged)
+        // The menu bar of the window is folded away and its menus open from a button of the Modern scenes
+        // (not on macOS, where the menu bar is the system's, at the top of the screen)
+        Q_PROPERTY(bool menuButton READ menuButton CONSTANT)
         // macOS: height of the window's title bar when the scene on screen reaches under it (the window
         // buttons are then drawn over the scene, which keeps that strip free); 0 otherwise
         Q_PROPERTY(int titleInset READ titleInset NOTIFY titleInsetChanged)
@@ -92,6 +95,11 @@ namespace ModernUI
         void setDatabaseTabs(bool tabs);
         bool includeSubgroups() const;
         void setIncludeSubgroups(bool include);
+        bool menuButton() const;
+        // The menus of the menu bar, as one menu at the mouse position
+        Q_INVOKABLE void showMainMenu();
+        // Folds the menu bar away (again: the main window lays it out anew when settings are applied)
+        void foldMenuBar();
         int titleInset() const;
         // The strip under the title bar behaves like one: it moves the window, a double click zooms it
         Q_INVOKABLE void moveWindow();

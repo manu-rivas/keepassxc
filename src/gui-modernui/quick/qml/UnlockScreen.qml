@@ -578,4 +578,21 @@ Rectangle {
         onPressed: chrome.moveWindow()
         onDoubleClicked: chrome.zoomWindow()
     }
+
+    // The menus of the window (its menu bar is folded away)
+    IconButton {
+        objectName: "modernQuickMainMenu"
+        visible: chrome.menuButton
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        y: 12 + chrome.titleInset
+        z: 10
+        implicitWidth: 32
+        implicitHeight: 32
+        iconSize: 17
+        iconName: "more"
+        text: qsTr("Menu")
+        pal: page.pal
+        onClicked: chrome.showMainMenu()
+    }
 }
