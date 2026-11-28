@@ -562,7 +562,7 @@ Rectangle {
                     Row {
                         visible: !rowHover.hovered
                         spacing: 4
-                        ModernIcon { visible: entryRow.favorite; name: "star-filled"; size: 12; color: panel.pal.warning }
+                        ModernIcon { visible: entryRow.favorite; name: "star-filled"; size: 12; color: "#e8a600" }
                         ModernIcon { visible: entryRow.hasTotp; name: "clock"; size: 13; color: panel.pal.textTertiary }
                         ModernIcon { visible: entryRow.hasAttachments; name: "paperclip"; size: 13; color: panel.pal.textTertiary }
                     }

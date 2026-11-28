@@ -33,7 +33,7 @@ Rectangle {
         anchors.bottomMargin: 12
         spacing: 2
 
-        // The database on screen: switching, opening and closing databases, and its lock
+        // The database on screen: switching, opening, saving, locking and closing databases are in its menu
         RowLayout {
             Layout.fillWidth: true
             spacing: 2
@@ -48,13 +48,6 @@ Rectangle {
                 text: qsTr("Menu")
                 pal: sidebar.pal
                 onClicked: chrome.showMainMenu()
-            }
-            IconButton {
-                objectName: "modernQuickLock"
-                iconName: "lock"
-                text: qsTr("Lock database")
-                pal: sidebar.pal
-                onClicked: kpxc.lock()
             }
         }
         Item { implicitHeight: 8 }
@@ -102,6 +95,8 @@ Rectangle {
             id: rootRow
             objectName: "modernQuickRootGroup"
             Layout.fillWidth: true
+            // In line with the rows of the tree, which keep room for their arrow
+            indent: 14
             iconName: "folder"
             text: kpxc.rootGroupName
             selected: kpxc.rootGroupSelected && kpxc.page.length === 0

@@ -144,7 +144,8 @@ Rectangle {
                 implicitHeight: 32
                 iconSize: 17
                 iconName: kpxc.entryFavorite ? "star-filled" : "star"
-                tint: kpxc.entryFavorite ? panel.pal.warning : null
+                // A gold of its own: the same star on every theme
+                tint: kpxc.entryFavorite ? "#e8a600" : null
                 text: kpxc.entryFavorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
                 pal: panel.pal
                 Accessible.checkable: true

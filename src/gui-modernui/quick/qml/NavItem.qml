@@ -13,6 +13,8 @@ AbstractButton {
     property var pal: theme.sidebar
     // Icon color when not selected (e.g. a tag's color); empty for the default
     property string iconColor: ""
+    // Extra room before the icon
+    property int indent: 0
 
     implicitHeight: theme.sidebarRowHeight
     focusPolicy: Qt.TabFocus
@@ -27,7 +29,7 @@ AbstractButton {
         border.color: item.pal.focusRing
     }
     contentItem: Row {
-        leftPadding: 10
+        leftPadding: 10 + item.indent
         spacing: 10
         ModernIcon {
             anchors.verticalCenter: parent.verticalCenter
@@ -42,7 +44,7 @@ AbstractButton {
             font: item.selected ? theme.bodyStrongFont : theme.bodyFont
             color: item.pal.textPrimary
             elide: Text.ElideRight
-            width: item.width - 46
+            width: item.width - 46 - item.indent
         }
     }
 }
