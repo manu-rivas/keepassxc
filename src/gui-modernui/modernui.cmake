@@ -26,6 +26,7 @@ if(KPXC_FEATURE_MODERNUI)
             gui-modernui/quick/QuickEntryEditor.cpp
             gui-modernui/quick/QuickEntryModel.cpp
             gui-modernui/quick/QuickGroupEditor.cpp
+            gui-modernui/quick/QuickGroupListModel.cpp
             gui-modernui/quick/QuickIconLibrary.cpp
             gui-modernui/quick/QuickPasswordGenerator.cpp
             gui-modernui/quick/QuickReports.cpp

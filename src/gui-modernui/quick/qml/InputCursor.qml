@@ -25,8 +25,11 @@ Rectangle {
 
     Timer {
         id: blink
-        interval: Application.styleHints.cursorFlashTime / 2
-        running: caret.wanted && interval > 0
+        // Qt.styleHints: there in every Qt 6 (Application.styleHints is newer)
+        // 0: the system asks for a caret that does not blink
+        readonly property int flashTime: Qt.styleHints ? Qt.styleHints.cursorFlashTime : 1000
+        interval: flashTime > 0 ? flashTime / 2 : 1000
+        running: caret.wanted && flashTime > 0
         repeat: true
         onTriggered: caret.lit = !caret.lit
         onRunningChanged: caret.lit = true

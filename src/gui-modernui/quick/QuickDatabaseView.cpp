@@ -161,6 +161,8 @@ namespace ModernUI
                 "org.keepassxc.modern", 1, 0, "EditorSession", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickGroupEditor>(
                 "org.keepassxc.modern", 1, 0, "GroupEditorSession", QStringLiteral("Provided by KeePassXC"));
+            qmlRegisterUncreatableType<QuickGroupListModel>(
+                "org.keepassxc.modern", 1, 0, "GroupList", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickIconLibrary>(
                 "org.keepassxc.modern", 1, 0, "IconLibrary", QStringLiteral("Provided by KeePassXC"));
             qmlRegisterUncreatableType<QuickPasswordGenerator>(

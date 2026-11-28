@@ -20,7 +20,7 @@ Rectangle {
     property real intensity: 0.5
 
     function isDark(c) {
-        const color = Qt.color(c)
+        const color = Qt.tint(c, "transparent")
         return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b < 0.5
     }
     function ink(c, strength) {

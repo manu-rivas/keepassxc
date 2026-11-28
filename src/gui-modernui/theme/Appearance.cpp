@@ -90,7 +90,7 @@ namespace ModernUI
             Appearance a;
             const auto accent = config()->get(Config::GUI_ModernAccent).toString();
             // A custom accent is stored as "#rrggbb"; anything else must name a preset
-            a.accent = QColor::isValidColorName(accent) && accent.startsWith(QLatin1Char('#'))
+            a.accent = accent.startsWith(QLatin1Char('#')) && QColor(accent).isValid()
                            ? QColor(accent).name()
                            : Appearance::accentPreset(accent).id;
             a.density = DensityNames.fromString(config()->get(Config::GUI_ModernDensity).toString(), a.density);
@@ -216,7 +216,7 @@ namespace ModernUI
 
     bool Appearance::hasCustomAccent() const
     {
-        return accent.startsWith(QLatin1Char('#')) && QColor::isValidColorName(accent);
+        return accent.startsWith(QLatin1Char('#')) && QColor(accent).isValid();
     }
 
     QColor Appearance::panelColor(ColorRole role, bool dark) const
@@ -283,8 +283,7 @@ namespace ModernUI
             const auto value = pair.at(1).trimmed();
             const auto role = RoleNames.fromString(name, ColorRole::TopBar);
             // Unknown names and anything but "#rrggbb" are ignored
-            if (RoleNames.toString(role) != name || !value.startsWith(QLatin1Char('#'))
-                || !QColor::isValidColorName(value)) {
+            if (RoleNames.toString(role) != name || !value.startsWith(QLatin1Char('#')) || !QColor(value).isValid()) {
                 continue;
             }
             colors.insert(role, QColor(QColor(value).rgb()));

@@ -31,7 +31,7 @@ Rectangle {
             const f = (v) => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
             return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
         }
-        const a = lum(Qt.color(fgColor)), b = lum(Qt.color(bgColor))
+        const a = lum(Qt.tint(fgColor, "transparent")), b = lum(Qt.tint(bgColor, "transparent"))
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3
     }
     // One-time password editing state

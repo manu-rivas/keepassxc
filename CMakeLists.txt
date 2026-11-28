@@ -66,7 +66,7 @@ option(KPXC_FEATURE_NETWORK "Include code that reaches out to external networks 
 option(KPXC_FEATURE_UPDATES "Include automatic update checks; disable for managed distributions" ON)
 option(KPXC_FEATURE_DOCS "Build offline documentation; requires asciidoctor tool" ON)
 # Modern UI (fork addition): optional Qt Quick interface (Settings > General > Interface style); adds Qt Qml/Quick
-option(KPXC_FEATURE_MODERNUI "Modern UI, an optional Qt Quick interface (requires Qt Quick 6.5)" ON)
+option(KPXC_FEATURE_MODERNUI "Modern UI, an optional Qt Quick interface" ON)
 
 # Reconcile update feature with overall network feature
 if(NOT KPXC_FEATURE_NETWORK AND KPXC_FEATURE_UPDATES)
@@ -461,9 +461,6 @@ endif()
 # Modern UI (fork addition): Qt Quick dependencies (only when enabled)
 if(KPXC_FEATURE_MODERNUI)
     find_package(Qt6 COMPONENTS Qml Quick QuickControls2 QuickWidgets REQUIRED)
-    if(Qt6Quick_VERSION VERSION_LESS "6.5")
-        message(FATAL_ERROR "KPXC_FEATURE_MODERNUI requires Qt Quick 6.5 or higher")
-    endif()
 endif()
 
 # Minimum Qt version check

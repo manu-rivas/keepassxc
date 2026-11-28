@@ -1884,9 +1884,20 @@ void TestGuiModernUI::testRootGroupHasItsOwnRow()
     const auto root = bridge()->rootGroupIndex();
     QVERIFY(root.isValid());
     QCOMPARE(bridge()->rootGroupName(), m_dbWidget->database()->rootGroup()->name());
-    auto tree = item("modernQuickGroups");
-    QVERIFY(tree);
-    QTRY_COMPARE(tree->property("rootIndex").toModelIndex(), root);
+    // No row of the list is the root group; its groups are the first level
+    auto list = bridge()->groupList();
+    QVERIFY(list);
+    const auto roles = list->roleNames();
+    QCOMPARE(list->rowCount() > 0, bridge()->groupModel()->rowCount(root) > 0);
+    for (int row = 0; row < list->rowCount(); ++row) {
+        const auto groupIndex = list->index(row, 0).data(roles.key("groupIndex")).toModelIndex();
+        QVERIFY(groupIndex.isValid());
+        QVERIFY(groupIndex != root);
+        if (list->index(row, 0).data(roles.key("depth")).toInt() == 0) {
+            QCOMPARE(groupIndex.parent(), root);
+        }
+    }
+    QVERIFY(item("modernQuickGroups"));
     QCOMPARE(item("modernQuickRootGroup")->property("text").toString(), m_dbWidget->database()->rootGroup()->name());
 
     QVERIFY(QMetaObject::invokeMethod(item("modernQuickRootGroup"), "clicked"));

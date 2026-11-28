@@ -75,6 +75,8 @@ namespace ModernUI
         , m_tagView(tagView)
         , m_entryView(entryView)
         , m_entryModel(new QuickEntryModel(entryView, imageKey, this))
+        , m_groupList(
+              new QuickGroupListModel(qobject_cast<GroupModel*>(groupView->model()), groupView->selectionModel(), this))
         , m_generator(new QuickPasswordGenerator(this))
         , m_imageKey(imageKey)
         , m_contextMenu(new QuickContextMenu(this))
@@ -196,6 +198,11 @@ namespace ModernUI
     QAbstractItemModel* QuickBridge::groupModel() const
     {
         return m_groupView ? m_groupView->model() : nullptr;
+    }
+
+    QuickGroupListModel* QuickBridge::groupList() const
+    {
+        return m_groupList;
     }
 
     QItemSelectionModel* QuickBridge::groupSelectionModel() const

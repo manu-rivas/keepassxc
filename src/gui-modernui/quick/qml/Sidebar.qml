@@ -5,7 +5,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQml.Models
 
 Rectangle {
     id: sidebar
@@ -94,7 +93,6 @@ Rectangle {
         NavItem {
             id: rootRow
             objectName: "modernQuickRootGroup"
-            visible: groups.rootHidden
             Layout.fillWidth: true
             iconName: "folder"
             text: kpxc.rootGroupName
@@ -126,41 +124,40 @@ Rectangle {
         }
 
         // Groups: the existing GroupModel and its selection model (selecting here selects in Classic too)
-        TreeView {
+        ListView {
             id: groups
             objectName: "modernQuickGroups"
-            // The groups inside the root group are the first level
-            // (TreeView.rootIndex needs Qt 6.6; without it the tree keeps the root group as its first row)
-            readonly property bool rootHidden: "rootIndex" in groups
-            function applyRoot() { if (rootHidden) groups.rootIndex = kpxc.rootGroupIndex() }
+            // The group tree as a list (see QuickGroupListModel): the groups inside the root group are the
+            // first level, the groups of an expanded group follow it
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 80
             clip: true
-            model: kpxc.groupModel
-            selectionModel: kpxc.groupSelectionModel
+            model: kpxc.groupList
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             ScrollFade { flickable: groups; color: sidebar.pal.background }
+            function toggle(row) { kpxc.groupList.toggle(row) }
 
             delegate: Item {
                 id: groupRow
-                required property TreeView treeView
                 required property bool expanded
                 required property bool hasChildren
                 required property int depth
-                required property int row
-                required property int column
+                required property int index
                 required property bool current
-                required property bool selected
                 required property string display
-                // Changes with the group's icon (GroupModel's dataChanged), so the icon below is requested again
-                required property var decoration
+                required property var groupIndex
+                // Changes with the group (its icon, its color), so both are asked for again
+                required property int revision
+                readonly property int row: index
+                readonly property bool selected: current
+                readonly property int decoration: revision
 
-                implicitWidth: groups.width
-                implicitHeight: theme.sidebarRowHeight
+                width: groups.width
+                height: theme.sidebarRowHeight
                 readonly property bool active: current || selected
-                readonly property var modelIndex: groups.index(row, column)
+                readonly property var modelIndex: groupIndex
                 Accessible.role: Accessible.TreeItem
                 Accessible.name: display
 
@@ -180,7 +177,7 @@ Rectangle {
                 TapHandler {
                     onTapped: {
                         groups.forceActiveFocus()
-                        groups.selectionModel.setCurrentIndex(groupRow.modelIndex, ItemSelectionModel.ClearAndSelect)
+                        kpxc.groupList.select(groupRow.row)
                     }
                     onDoubleTapped: groups.toggle(groupRow.row)
                 }
@@ -257,37 +254,37 @@ Rectangle {
                 }
             }
 
-            // Expansion is stored in the groups (Group::isExpanded), like the Classic tree
-            function toggle(row) {
-                toggleExpanded(row)
-                kpxc.setGroupExpanded(index(row, 0), isExpanded(row))
-            }
-            function syncExpansion() {
-                // Expanding a row inserts its children below it, so they are visited by the same loop
-                for (let r = 0; r < rows; ++r) {
-                    if (!isExpanded(r) && kpxc.isGroupExpanded(index(r, 0)))
-                        expand(r)
-                }
-            }
+            // Keyboard, as a tree: up and down between the rows, right expands, left collapses or goes to
+            // the parent group
             Keys.onPressed: (event) => {
-                const r = currentRow
-                if (r < 0) return
-                if (event.key === Qt.Key_Right && !isExpanded(r)) { toggle(r); event.accepted = true }
-                else if (event.key === Qt.Key_Left && isExpanded(r)) { toggle(r); event.accepted = true }
+                const list = kpxc.groupList
+                const r = list.currentRow
+                if (event.key === Qt.Key_Down) {
+                    if (r < 0) list.select(0)
+                    else if (r < count - 1) list.select(r + 1)
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Up) {
+                    if (r < 0) list.select(0)
+                    else if (r > 0) list.select(r - 1)
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Right && r >= 0) {
+                    list.setExpanded(r, true)
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Left && r >= 0) {
+                    const item = itemAtIndex(r)
+                    if (item && item.expanded && item.hasChildren) list.setExpanded(r, false)
+                    else if (list.parentRow(r) >= 0) list.select(list.parentRow(r))
+                    event.accepted = true
+                }
             }
             activeFocusOnTab: true
-            keyNavigationEnabled: true
-            Component.onCompleted: {
-                applyRoot()
-                syncExpansion()
-            }
+            keyNavigationEnabled: false
             Connections {
-                target: kpxc.groupModel
-                function onModelReset() {
-                    groups.applyRoot()
-                    Qt.callLater(groups.syncExpansion)
+                target: kpxc.groupList
+                function onCurrentRowChanged() {
+                    if (kpxc.groupList.currentRow >= 0)
+                        groups.positionViewAtIndex(kpxc.groupList.currentRow, ListView.Contain)
                 }
-                function onRowsInserted() { Qt.callLater(groups.syncExpansion) }
             }
         }
 

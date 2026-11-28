@@ -29,6 +29,7 @@
 #include "QuickDatabaseSettings.h"
 #include "QuickEntryEditor.h"
 #include "QuickGroupEditor.h"
+#include "QuickGroupListModel.h"
 #include "QuickPasswordGenerator.h"
 #include "QuickReports.h"
 #include "QuickSettings.h"
@@ -61,6 +62,8 @@ namespace ModernUI
         Q_OBJECT
         Q_PROPERTY(QAbstractItemModel* entryModel READ entryModel CONSTANT)
         Q_PROPERTY(QAbstractItemModel* groupModel READ groupModel CONSTANT)
+        // The group tree as the list the sidebar shows (see QuickGroupListModel)
+        Q_PROPERTY(ModernUI::QuickGroupListModel* groupList READ groupList CONSTANT)
         Q_PROPERTY(QItemSelectionModel* groupSelectionModel READ groupSelectionModel CONSTANT)
         Q_PROPERTY(QAbstractItemModel* tagModel READ tagModel CONSTANT)
         Q_PROPERTY(QString databaseName READ databaseName NOTIFY databaseChanged)
@@ -132,6 +135,7 @@ namespace ModernUI
 
         QAbstractItemModel* entryModel() const;
         QAbstractItemModel* groupModel() const;
+        QuickGroupListModel* groupList() const;
         QItemSelectionModel* groupSelectionModel() const;
         QAbstractItemModel* tagModel() const;
         QString databaseName() const;
@@ -300,6 +304,7 @@ namespace ModernUI
         QPointer<TagView> m_tagView;
         QPointer<EntryView> m_entryView;
         QuickEntryModel* m_entryModel;
+        QuickGroupListModel* m_groupList;
         QuickPasswordGenerator* m_generator;
         int m_imageKey;
         QPointer<QuickEntryEditor> m_editor;

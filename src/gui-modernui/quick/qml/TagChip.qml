@@ -27,10 +27,10 @@ Rectangle {
     }
     // The base color pushed toward the panel's text color until it reads on the panel
     function readable(c) {
-        let color = Qt.color(c)
+        let color = Qt.tint(c, "transparent")
         for (let i = 0; i < 6; ++i) {
             const l1 = luminance(color)
-            const l2 = luminance(Qt.color(pal.background))
+            const l2 = luminance(Qt.tint(pal.background, "transparent"))
             const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
             if (ratio >= 4.5)
                 break

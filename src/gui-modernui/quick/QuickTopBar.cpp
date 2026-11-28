@@ -290,10 +290,11 @@ namespace ModernUI
     // the window buttons on it. Qt keeps the native title bar (buttons, dragging, full screen) and reports
     // its height as the top safe-area margin; the title bar's own background and title are not drawn.
     // Asked for before the window is first shown only: changing these flags later would recreate it.
+    // Needs Qt 6.9; with an older Qt the window keeps its standard title bar.
     // KPXC_MODERNUI_STANDARD_TITLEBAR=1 keeps the standard title bar.
     void QuickChrome::setupTitleBar()
     {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         auto window = m_toolBar ? m_toolBar->window() : nullptr;
         if (!window || window->isVisible() || qEnvironmentVariableIsSet("KPXC_MODERNUI_STANDARD_TITLEBAR")) {
             return;
@@ -315,7 +316,7 @@ namespace ModernUI
 
     void QuickChrome::updateTitleBar()
     {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         auto window = m_toolBar ? m_toolBar->window() : nullptr;
         if (!m_titleBarManaged || !window || !window->windowHandle() || !window->isVisible()) {
             return;

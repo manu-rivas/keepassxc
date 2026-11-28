@@ -386,7 +386,7 @@ Rectangle {
                 // The model gives "#rrggbb" or nothing; a row being torn down by a model reset has no data left
                 readonly property bool tinted: /^#[0-9a-fA-F]{6}$/.test(backgroundColor)
                 readonly property color onTint: {
-                    const c = Qt.color(tinted ? backgroundColor : "#ffffff")
+                    const c = Qt.tint(tinted ? backgroundColor : "#ffffff", "transparent")
                     return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.55 ? "#1d1d1f" : "#f5f5f7"
                 }
                 readonly property color titleColor: textColor.length > 0 ? textColor
