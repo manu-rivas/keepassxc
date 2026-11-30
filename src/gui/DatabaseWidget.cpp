@@ -2243,7 +2243,8 @@ void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
     bool openResult = db->open(database()->key());
 
     // skip if the db is unchanged, or the db file is gone or for sure not a kp-db
-    if (bool sameHash = db->fileBlockHash() == m_db->fileBlockHash() || db->fileBlockHash().isEmpty()) {
+    const bool sameHash = db->fileBlockHash() == m_db->fileBlockHash();
+    if (sameHash || db->fileBlockHash().isEmpty()) {
         if (!sameHash) {
             // db file gone or invalid so mark modified
             m_db->markAsModified();

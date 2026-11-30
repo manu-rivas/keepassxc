@@ -607,6 +607,27 @@ void TestGui::testAutoreloadDatabase()
     QTRY_VERIFY(m_tabWidget->tabText(m_tabWidget->currentIndex()).endsWith("*"));
 }
 
+void TestGui::testReloadMissingDatabaseFile()
+{
+    config()->set(Config::AutoReloadOnChange, true);
+    QVERIFY(!m_db->isModified());
+
+    // The file goes away under the open database
+    QVERIFY(QFile::remove(m_dbFilePath));
+    QMetaObject::invokeMethod(m_db.data(), "databaseFileChanged", Q_ARG(bool, false));
+
+    // What is open is no longer what is on disk (nothing is): it is kept and has to be saved again
+    QTRY_VERIFY(m_db->isModified());
+    QCOMPARE(m_db.data(), m_dbWidget->database().data());
+    QTRY_VERIFY(m_tabWidget->tabText(m_tabWidget->currentIndex()).endsWith("*"));
+
+    // Saving writes the file again
+    triggerAction("actionDatabaseSave");
+    QTRY_VERIFY(!m_db->isModified());
+    QVERIFY(QFile::exists(m_dbFilePath));
+    checkDatabase();
+}
+
 void TestGui::testTabs()
 {
     QCOMPARE(m_tabWidget->count(), 1);
